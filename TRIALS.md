@@ -83,3 +83,14 @@ func build(seed_value: int) -> Dictionary
 func setup(parts: Array[Dictionary]) -> void     # see trials/shared/car_parts.gd
 func pose(i: int, t: float) -> Transform3D       # t = 0 is a cube at (0, 0.55, 0), t = 1 is the finished car
 ```
+
+## Results
+
+| Part | Claude | GPT | Gap | Result by the rules |
+|---|---|---|---|---|
+| Physics | **94.7** | 91 | 3.7 | Tie, the owner picks |
+| Map | 95 | **96** | 1 | Tie, the owner picks |
+| Forming | 97 | **98** | 1 | Tie, the owner picks |
+| Game design | 89 | **94** | 5 | GPT |
+
+Claude suggests the higher score wins each tie. Nothing is final until the owner confirms.
