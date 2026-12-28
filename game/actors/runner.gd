@@ -1,0 +1,178 @@
+class_name Runner
+extends Node3D
+## The player's body: the CC0 Quaternius character that RIFTLINE uses, with its
+## real run, jump, roll and driving animations, dressed for this game.
+
+const MODEL := preload("res://assets/characters/UAL1_Standard.fbx")
+const OUTFIT := preload("res://game/actors/outfit.gdshader")
+const P := "Armature|"
+const LOOPS := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Driving"]
+const UPPER := ["spine_01", "spine_02", "spine_03", "neck_01", "Head", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r"]
+
+var skeleton: Skeleton3D
+var tree: AnimationTree
+var _model: Node3D
+var _hand := -1
+var _speed := 0.0
+var _air := 0.0
+var _seat := 0.0
+
+
+func _ready() -> void:
+	_model = MODEL.instantiate()
+	_model.rotation.y = PI # the library model faces -Z, the game faces +Z
+	add_child(_model)
+	skeleton = _model.find_children("*", "Skeleton3D", true, false)[0]
+	_hand = skeleton.find_bone("hand_r")
+	var player: AnimationPlayer = _model.find_children("*", "AnimationPlayer", true, false)[0]
+	for id: String in LOOPS:
+		player.get_animation(P + id).loop_mode = Animation.LOOP_LINEAR
+	_dress()
+	_build_tree(player)
+
+
+func _dress() -> void:
+	var cloth := ShaderMaterial.new()
+	cloth.shader = OUTFIT
+	cloth.set_shader_parameter("base", Color(0.17, 0.20, 0.23))
+	cloth.set_shader_parameter("col_a", Color(0.14, 0.17, 0.20))
+	cloth.set_shader_parameter("col_b", Color(0.19, 0.22, 0.25))
+	cloth.set_shader_parameter("pattern_scale", 2.0)
+	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		mi.material_override = cloth
+	var white := _mat(Color(0.82, 0.83, 0.80), 0.35)
+	var coral := _mat(Color(0.82, 0.24, 0.14), 0.55)
+	var dark := _mat(Color(0.05, 0.06, 0.07), 0.5)
+	var visor := _mat(Color(0.05, 0.08, 0.05), 0.08, 0.6)
+	var lime := _mat(Color(0.75, 1.0, 0.2), 0.5)
+	lime.emission_enabled = true
+	lime.emission = Color(0.7, 1.0, 0.2)
+	lime.emission_energy_multiplier = 1.4
+	var head := _on("Head")
+	_ball(head, white, Vector3(0, 0.10, 0.005), Vector3(0.145, 0.155, 0.165))
+	_ball(head, visor, Vector3(0, 0.095, 0.045), Vector3(0.125, 0.085, 0.140))
+	_block(head, coral, Vector3(0, 0.255, 0.0), Vector3(0.03, 0.02, 0.22))
+	var chest := _on("spine_03")
+	_ball(chest, coral, Vector3(0, 0.02, 0.01), Vector3(0.205, 0.235, 0.155))
+	_block(chest, dark, Vector3(0, 0.02, -0.185), Vector3(0.27, 0.36, 0.13))
+	_block(chest, lime, Vector3(0, 0.05, -0.255), Vector3(0.13, 0.13, 0.012))
+	for s: float in [-0.095, 0.095]:
+		_block(chest, dark, Vector3(s, 0.02, 0.145), Vector3(0.035, 0.36, 0.02))
+	for s in ["l", "r"]:
+		_ball(_on("upperarm_" + s), coral, Vector3(0, 0.05, 0), Vector3(0.075, 0.12, 0.075))
+		_ball(_on("hand_" + s), white, Vector3(0, 0.05, 0), Vector3(0.05, 0.075, 0.04))
+		_ball(_on("calf_" + s), white, Vector3(0, 0.20, 0.0), Vector3(0.075, 0.20, 0.080))
+		_ball(_on("foot_" + s), coral, Vector3(0, 0.07, -0.01), Vector3(0.062, 0.12, 0.062))
+
+
+func _mat(c: Color, rough: float, metal := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	m.metallic = metal
+	return m
+
+
+func _on(bone: String) -> BoneAttachment3D:
+	var a := BoneAttachment3D.new()
+	a.bone_name = bone
+	skeleton.add_child(a)
+	return a
+
+
+func _ball(on: Node3D, m: Material, at: Vector3, r: Vector3) -> void:
+	var mesh := SphereMesh.new()
+	mesh.radial_segments = 18
+	mesh.rings = 9
+	_put(on, mesh, m, at, r * 2.0)
+
+
+func _block(on: Node3D, m: Material, at: Vector3, s: Vector3) -> void:
+	_put(on, BoxMesh.new(), m, at, s)
+
+
+func _put(on: Node3D, mesh: Mesh, m: Material, at: Vector3, s: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = at
+	mi.scale = s
+	on.add_child(mi)
+
+
+func _clip(id: String) -> AnimationNodeAnimation:
+	var a := AnimationNodeAnimation.new()
+	a.animation = P + id
+	return a
+
+
+func _build_tree(player: AnimationPlayer) -> void:
+	tree = AnimationTree.new()
+	_model.add_child(tree)
+	tree.root_node = NodePath("..")
+	tree.anim_player = tree.get_path_to(player)
+	var b := AnimationNodeBlendTree.new()
+	var move := AnimationNodeBlendSpace1D.new()
+	move.min_space = 0.0
+	move.max_space = 9.0
+	move.add_blend_point(_clip("Idle"), 0.0)
+	move.add_blend_point(_clip("Walk"), 1.6)
+	move.add_blend_point(_clip("Jog_Fwd"), 4.2)
+	move.add_blend_point(_clip("Sprint"), 8.0)
+	b.add_node("move", move)
+	var pace := AnimationNodeTimeScale.new()
+	b.add_node("pace", pace)
+	b.connect_node("pace", 0, "move")
+	b.add_node("jump_clip", _clip("Jump"))
+	b.add_node("air", AnimationNodeBlend2.new())
+	b.connect_node("air", 0, "pace")
+	b.connect_node("air", 1, "jump_clip")
+	var last := "air"
+	for shot: Array in [["throw", "Punch_Cross", true, 0.06, 0.22, 1.7], ["catch", "Interact", true, 0.12, 0.25, 2.6], ["land", "Jump_Land", false, 0.05, 0.25, 1.9], ["roll", "Roll", false, 0.08, 0.2, 1.75], ["wind", "Punch_Jab", true, 0.1, 0.1, 0.0]]:
+		var one := AnimationNodeOneShot.new()
+		one.fadein_time = shot[3]
+		one.fadeout_time = shot[4]
+		if shot[2]:
+			one.filter_enabled = true
+			for bone: String in UPPER:
+				one.set_filter_path(NodePath("%s:%s" % [_model.get_path_to(skeleton), bone]), true)
+		b.add_node(shot[0] + "_clip", _clip(shot[1]))
+		b.add_node(shot[0] + "_pace", AnimationNodeTimeScale.new())
+		b.connect_node(shot[0] + "_pace", 0, shot[0] + "_clip")
+		b.add_node(shot[0], one)
+		b.connect_node(shot[0], 0, last)
+		b.connect_node(shot[0], 1, shot[0] + "_pace")
+		last = shot[0]
+	b.add_node("drive_clip", _clip("Driving"))
+	b.add_node("drive", AnimationNodeBlend2.new())
+	b.connect_node("drive", 0, last)
+	b.connect_node("drive", 1, "drive_clip")
+	b.connect_node("output", 0, "drive")
+	tree.tree_root = b
+	tree.active = true
+	tree.set("parameters/throw_pace/scale", 1.7)
+	tree.set("parameters/catch_pace/scale", 2.4)
+	tree.set("parameters/land_pace/scale", 1.9)
+	tree.set("parameters/roll_pace/scale", 1.75)
+
+
+func move(speed: float, airborne: bool, seated: bool, dt: float) -> void:
+	_speed = lerpf(_speed, speed, 1.0 - exp(-10.0 * dt))
+	_air = move_toward(_air, float(airborne), dt * 7.0)
+	_seat = move_toward(_seat, float(seated), dt * 5.0)
+	tree.set("parameters/move/blend_position", _speed)
+	tree.set("parameters/pace/scale", clampf(_speed / 7.2, 1.0, 1.25) if _speed > 6.0 else 1.0)
+	tree.set("parameters/air/blend_amount", _air)
+	tree.set("parameters/drive/blend_amount", _seat)
+
+
+func play(shot: String) -> void:
+	tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+func stop(shot: String) -> void:
+	tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+func hand() -> Vector3:
+	return skeleton.global_transform * (skeleton.get_bone_global_pose(_hand) * Vector3(0, 0.13, 0.03))

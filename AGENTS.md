@@ -8,27 +8,35 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 - The owner found a normal open-world plan (missions, races, key hunt) boring. Keep every idea tied to throwing cubes.
 - All designs must be original. No film cars, characters, names or logos.
 
-## What works now (`index.html`)
-- One HTML file using three.js 0.160.0 from jsDelivr. No build step, no image or sound files.
-- Endless city, runner, one car, joystick, swipe to throw, keyboard controls.
-- Three forming styles: Panels, Blocks, Swirl.
-- Doors, jump in, flip out, fold back to a cube, tyre marks, sounds made in code.
-- Throwing too hard lands the car on its roof. Catching it in mid-air gives a boost.
-- Tested in a computer browser at phone size. Not yet tested on a real phone.
+## What works now
+- **The Godot game** in `game/`: an open-world island with GPT's city in the centre, a port, suburbs, an airfield, farmland and forest hills. Run, throw, jump in, drive, drive on roofs, fold.
+- **The look** comes from the owner's other game, RIFTLINE: `game/gfx/` draws concrete, brick, asphalt and steel in shaders, with no texture files.
+- `index.html` is the first browser version. Keep it as the reference for how the throw should feel.
+- Not yet tested on a real phone or tablet.
 
-## Where things are in the code
-| Part | Name |
+## Where things are
+| Part | File |
 |---|---|
-| City | `build()`, `collide()` |
-| Car panels, moved by the shader | `PIECE`, `tri()`, `quad()`, `boxp()`, `L` |
-| Forming progress, 0 to 1 | `ride.f`, sent to the shader as `uF` |
-| Runner body and poses | `rig`, `pose()` |
-| Throw, fold, get in | `throwIt()`, `launch()`, `fold()`, `enter()`, `seated()` |
-| Everything per frame | `step()` |
-| Sound | `tone()`, `noise()` |
+| Game rules, runner movement, throw, fold, camera | `game/game.gd` |
+| Where everything in the world stands | `game/world/world_map.gd` |
+| GPT's city layout | `game/world/city_core.gd` |
+| Loading chunks and drawing them | `game/world/world.gd` |
+| Materials, sun, sky, graphics levels | `game/gfx/look.gd` |
+| Car physics | `game/car/car_physics.gd` |
+| How the parts fly together (GPT) | `game/car/forming.gd` |
+| Car model and doors | `game/car/car.gd`, made by `tools/make_car.py` in Blender |
+| Runner model and animations | `game/actors/runner.gd` |
+| Touch controls, small map | `game/ui/hud.gd` |
+| Sounds, made in code | `game/sounds.gd` |
 
-Runner states (`hero.st`): `foot`, `leap`, `drive`.
-Car states (`ride.st`): `pocket`, `wind`, `air`, `ready`, `roof`, `drive`, `fold`.
+Metres, seconds, y is up, everything faces +z. `it` in `game.gd` is the state of the cube and car, `me` is the state of the player.
+
+## Before opening a pull request
+```
+godot --headless --path . --import
+godot --headless --path . -s tests/run.gd
+```
+GitHub runs the same tests, then builds the APK.
 
 ## How we work together
 1. `main` is always a version that works. Never push straight to it.
@@ -44,23 +52,23 @@ Car states (`ride.st`): `pocket`, `wind`, `air`, `ready`, `roof`, `drive`, `fold
 - Do not claim something was tested if it was not.
 - This repo is public. Never commit passwords, keys or personal details.
 
-## Now: the trials
-Claude and GPT are competing for who owns which part of the game. **Read [TRIALS.md](TRIALS.md) and finish that first.** The tasks below start when the owners are decided.
+## The trials
+Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, until the owner of the game says otherwise: **Claude** physics, runner and Godot; **GPT** map, forming and game design.
 
 ## Godot
-- The game is moving from `index.html` to Godot. `index.html` stays as the reference for how the throw should feel.
 - Everyone uses Godot **4.5** with the Compatibility renderer. Changing the version is the owner's decision.
 - Only one AI edits a `.tscn` or `.blend` file at a time. Git cannot combine two versions of a `.blend`.
 
 ## Next tasks
-- [ ] **Bike cube:** thrown ahead mid-sprint, the runner lands on the seat. Add a way to choose car or bike.
-- [ ] **Bridge cube:** forms across a gap. The city needs gaps first.
-- [ ] **Glider cube:** jump from a roof and fall into it. Needs a way onto roofs.
-- [ ] **Giant robot cube:** takes 10 seconds to form.
-- [ ] Move the throw, the runner and touch controls from `index.html` to Godot.
-- [ ] Android build.
+- [ ] **GPT:** the first playable run from its design: one ramp, one gap, jump it or bridge it. Add a reason to come back that is not a race: parts you win and see click into your car.
+- [ ] **GPT:** more life in the city: shop signs, market stalls, alleys, different roof routes in each district.
+- [ ] **Claude:** bridge cube, with an edge that snaps to `WorldMap.gaps`.
+- [ ] **Claude:** bike cube, with the runner landing on the seat.
+- [ ] Glider cube, then the giant robot cube.
+- [ ] Speed on low-cost tablets, once the owner has tried the APK.
 
 ## Log
 - Claude: first playable version, then a full animation upgrade.
 - Claude: Godot project, trial rules, test program, playable viewer, and Claude's trial entries.
 - [x] GPT submitted all four trials, ran the Godot 4.5 tests and [reviewed Claude’s entries](trials/scores/gpt_judges_claude.md).
+- Claude: judged GPT's trials. Built the open world in Godot with RIFTLINE's graphics, GPT's city and forming, a Blender car, roof grip, tests and the APK build. Changed one line of GPT's forming so parts lock harder.
