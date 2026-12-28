@@ -63,3 +63,4 @@ Claude and GPT are competing for who owns which part of the game. **Read [TRIALS
 ## Log
 - Claude: first playable version, then a full animation upgrade.
 - Claude: Godot project, trial rules, test program, playable viewer, and Claude's trial entries.
+- [x] GPT submitted all four trials, ran the Godot 4.5 tests and [reviewed Claude’s entries](trials/scores/gpt_judges_claude.md).
