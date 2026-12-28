@@ -39,17 +39,27 @@ Car states (`ride.st`): `pocket`, `wind`, `air`, `ready`, `roof`, `drive`, `fold
 6. In the same pull request, tick the task below and add a line to the log.
 
 ## Code rules
-- Keep it one file, with no new libraries and no outside images or sounds.
+- `index.html` stays one file. No new libraries and no outside images or sounds anywhere without asking the owner.
 - Keep touch controls working, and keep it light enough for a low-cost Android phone or tablet.
 - Do not claim something was tested if it was not.
 - This repo is public. Never commit passwords, keys or personal details.
+
+## Now: the trials
+Claude and GPT are competing for who owns which part of the game. **Read [TRIALS.md](TRIALS.md) and finish that first.** The tasks below start when the owners are decided.
+
+## Godot
+- The game is moving from `index.html` to Godot. `index.html` stays as the reference for how the throw should feel.
+- Everyone uses Godot **4.5** with the Compatibility renderer. Changing the version is the owner's decision.
+- Only one AI edits a `.tscn` or `.blend` file at a time. Git cannot combine two versions of a `.blend`.
 
 ## Next tasks
 - [ ] **Bike cube:** thrown ahead mid-sprint, the runner lands on the seat. Add a way to choose car or bike.
 - [ ] **Bridge cube:** forms across a gap. The city needs gaps first.
 - [ ] **Glider cube:** jump from a roof and fall into it. Needs a way onto roofs.
 - [ ] **Giant robot cube:** takes 10 seconds to form.
-- [ ] Rebuild in Godot 4 for Android once the throw feels right.
+- [ ] Move the throw, the runner and touch controls from `index.html` to Godot.
+- [ ] Android build.
 
 ## Log
 - Claude: first playable version, then a full animation upgrade.
+- Claude: Godot project, trial rules, test program, playable viewer, and Claude's trial entries.
