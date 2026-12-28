@@ -1,0 +1,184 @@
+{
+  "entry": "claude",
+  "forming": {
+    "out_of": 60,
+    "score": 60.0,
+    "tests": [
+      {
+        "max": 12.0,
+        "note": "47 of 47",
+        "points": 12.0,
+        "test": "finishes exactly in place"
+      },
+      {
+        "max": 8.0,
+        "note": "47 of 47",
+        "points": 8.0,
+        "test": "starts inside the cube"
+      },
+      {
+        "max": 10.0,
+        "note": "biggest step 0.52 m",
+        "points": 10.0,
+        "test": "no popping between frames"
+      },
+      {
+        "max": 8.0,
+        "note": "15% in place at half time",
+        "points": 8.0,
+        "test": "builds up over time"
+      },
+      {
+        "max": 6.0,
+        "note": "2.4 m out",
+        "points": 6.0,
+        "test": "pieces really fly"
+      },
+      {
+        "max": 6.0,
+        "note": "0.44, 0.75, 0.97",
+        "points": 6.0,
+        "test": "frame, then body, then lights"
+      },
+      {
+        "max": 4.0,
+        "note": "lowest 0.08 m",
+        "points": 4.0,
+        "test": "stays above the ground"
+      },
+      {
+        "max": 6.0,
+        "note": "0.7 us here",
+        "points": 6.0,
+        "test": "cheap: under 8 us a piece"
+      }
+    ]
+  },
+  "godot": "4.5-stable (official)",
+  "map": {
+    "out_of": 60,
+    "score": 59.0,
+    "tests": [
+      {
+        "max": 6.0,
+        "note": "1.1 ms",
+        "points": 6.0,
+        "test": "complete data, built under 200 ms"
+      },
+      {
+        "max": 6.0,
+        "note": "",
+        "points": 6.0,
+        "test": "same seed same city, new seed new city"
+      },
+      {
+        "max": 4.0,
+        "note": "",
+        "points": 4.0,
+        "test": "clear space at the start"
+      },
+      {
+        "max": 12.0,
+        "note": "100%",
+        "points": 12.0,
+        "test": "every road can be reached"
+      },
+      {
+        "max": 8.0,
+        "note": "0 problems",
+        "points": 8.0,
+        "test": "nothing built on roads or ramps"
+      },
+      {
+        "max": 10.0,
+        "note": "33 good gaps, 33 roofs reached",
+        "points": 10.0,
+        "test": "roofs you can reach and bridge"
+      },
+      {
+        "max": 6.0,
+        "note": "380 m, 5 open areas",
+        "points": 6.0,
+        "test": "long straights and landing space"
+      },
+      {
+        "max": 4.0,
+        "note": "60 buildings, 150 props",
+        "points": 4.0,
+        "test": "fits a phone"
+      },
+      {
+        "max": 4.0,
+        "note": "[7, 7, 7, 19, 55] m average heights",
+        "points": 3.0,
+        "test": "districts look different"
+      }
+    ]
+  },
+  "physics": {
+    "out_of": 60,
+    "score": 59.7,
+    "tests": [
+      {
+        "max": 8.0,
+        "note": "speed 0.000, height -0.000",
+        "points": 8.0,
+        "test": "drops and settles in 2 s"
+      },
+      {
+        "max": 8.0,
+        "note": "landed at [11.1, 14.9, 19.3] m",
+        "points": 8.0,
+        "test": "fair throws land on wheels"
+      },
+      {
+        "max": 6.0,
+        "note": "3.78 s",
+        "points": 6.0,
+        "test": "0 to 100 km/h in 3 to 7 s"
+      },
+      {
+        "max": 6.0,
+        "note": "23.7 m",
+        "points": 5.7,
+        "test": "brakes straight, under 45 m"
+      },
+      {
+        "max": 8.0,
+        "note": "radius 7.4 m",
+        "points": 8.0,
+        "test": "tight turn at 12 m/s, right is right"
+      },
+      {
+        "max": 6.0,
+        "note": "lean 2 deg, slide 0.00",
+        "points": 6.0,
+        "test": "fast slalom without spin or roll"
+      },
+      {
+        "max": 8.0,
+        "note": "deepest 0.05 m, hit at 44 m/s",
+        "points": 8.0,
+        "test": "never drives through a wall"
+      },
+      {
+        "max": 6.0,
+        "note": "top 4.4 m, ended at 257 m",
+        "points": 6.0,
+        "test": "jumps a ramp, lands upright"
+      },
+      {
+        "max": 2.0,
+        "note": "",
+        "points": 2.0,
+        "test": "same input, same result"
+      },
+      {
+        "max": 2.0,
+        "note": "44 us here",
+        "points": 2.0,
+        "test": "cheap enough: under 200 us a step"
+      }
+    ]
+  }
+}

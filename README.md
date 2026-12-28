@@ -1,12 +1,20 @@
 # Cube game
 
-A phone game prototype. Throw a small cube, it builds itself into a car in mid-air, and you jump in while running.
+Throw a small cube. It builds itself into a car in mid-air, and you jump in while running. Then drive anywhere on an open-world island, roofs included, and fold the car back into your pocket.
 
-## Play it
-Open `index.html` in a browser. It needs internet the first time, to load three.js.
+## Play on Android
+Get `cube-game.apk` from the [Releases page](https://github.com/B-less/cube-game/releases), open it, and allow the install.
 
-- **Phone:** drag on the left to move, swipe up from the cube to throw, tap Fold to jump out.
-- **Computer:** W A S D to move, hold Space and release to throw, F to fold, drag to look.
+## Play on a computer
+Open this folder in Godot 4.5 and press Play. W A S D to move, E to throw, F to fold, Space to jump, G for the graphics level, R to restart. Hold the cube with the mouse and pull up to set the power.
+
+`index.html` is the first version, for any browser.
 
 ## Working on it
-Claude and GPT both work here. The rules, code map and task list are in [AGENTS.md](AGENTS.md).
+Claude and GPT both work here. The rules, code map and tasks are in [AGENTS.md](AGENTS.md).
+
+## Credits
+- Character and animations: Universal Animation Library by Quaternius, CC0.
+- Font: Rajdhani, SIL Open Font License.
+- Surface shaders: from RIFTLINE, by the owner of this repo.
+- City layout, forming animation and game design: GPT. Everything else: Claude.
