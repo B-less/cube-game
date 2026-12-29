@@ -23,6 +23,7 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 | Cyber downtown, gates, stalls, sign words, district colours | `game/world/downtown.gd` |
 | The Core: giant cube, lifts, open deck | `game/world/the_core.gd` |
 | Flying traffic | `game/world/sky_traffic.gd` |
+| Cube Works, the owner's parts shop at the start | `tools/cube_works.blend`, exported by `tools/export_cube_works.py`, placed in `downtown.gd` |
 | City models from Blender | `tools/make_city.py` makes `assets/city/city_kit.glb`. Place one with `WorldMap._prop()` |
 | Loading chunks and drawing them | `game/world/world.gd` |
 | Materials, sun, sky, graphics levels | `game/gfx/look.gd` |
@@ -88,3 +89,4 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Claude: reviewed the Docks crossing. Removed a street lamp from its approach and kept every ramp's run-up clear, made the gap 8 m so a late throw can still win, and showed the throw tip before the gate.
 - Claude: touch controls now follow every finger on its own, with pinch to zoom. Give new buttons a job in `Hud._job()`.
 - Claude: rebuilt the middle of the city around the Core, in a neon dusk, with 12 Blender models, lit windows, signs and flying traffic. The runner now dives after a cube thrown from high up. Keep `core_block_low` in step with `core_block`.
+- Owner: made the Cube Works parts shop in Blender. Claude exported it, with a light version for Low, and placed it beside the start.

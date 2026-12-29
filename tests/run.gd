@@ -27,7 +27,10 @@ func _car(at: Vector3, yaw: float) -> CarPhysics:
 
 func _run() -> void:
 	map.build(1)
-	_check("start is clear", map._free(Vector2(map.spawn.x + 0.0, map.spawn.z), 2.0) or map.walls_near(map.spawn).is_empty())
+	var closest := INF
+	for w in map.walls_near(map.spawn):
+		closest = minf(closest, map.spawn.distance_to(map.spawn.clamp(w.position, w.end)))
+	_check("start is clear", closest > 6.0, "nearest wall %.0f m" % closest)
 
 	var posts := 0
 	for r in map.ramps: # nothing thin to crash into on the way to a ramp

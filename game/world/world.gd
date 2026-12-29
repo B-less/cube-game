@@ -300,7 +300,8 @@ func _show(key: Vector2i, surfaces: Dictionary, shade: Image) -> Node3D:
 		var part := id.split("|")
 		if look.quality == 0 and part[0] == "wallbox":
 			continue
-		var node := _many(kit(part[0], part[1]), map.props[key][id], null, not part[0] in ["pool", "wallbox"])
+		var model := part[0] + "_low" if look.quality == 0 and part[0] == "cube_works" else part[0]
+		var node := _many(kit(model, part[1]), map.props[key][id], null, not part[0] in ["pool", "wallbox"])
 		node.visibility_range_end = NEAR.get(part[0], 0.0) * (0.6 if look.quality == 0 else 1.0)
 		root.add_child(node)
 	for t: Dictionary in map.signs.get(key, []):
@@ -340,10 +341,11 @@ func kit(kind: String, neon: String) -> Mesh:
 		_kits[id] = disc
 		return disc
 	if _models.is_empty():
-		var scene: Node = (load("res://assets/city/city_kit.glb") as PackedScene).instantiate()
-		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			_models[String(mi.name)] = _lean(mi.mesh)
-		scene.free()
+		for file: String in ["city_kit", "cube_works", "cube_works_low"]:
+			var scene: Node = (load("res://assets/city/%s.glb" % file) as PackedScene).instantiate()
+			for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+				_models[String(mi.name)] = _lean(mi.mesh)
+			scene.free()
 	var mesh: Mesh = _models[kind].duplicate()
 	for i in mesh.get_surface_count():
 		if mesh.surface_get_material(i).resource_name == "neon":

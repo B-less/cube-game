@@ -34,6 +34,7 @@ func build(map: WorldMap, seed_value: int) -> void:
 		_avenue(q)
 		_core_corner(q)
 	_core_deck()
+	_cube_works()
 	map.landmarks.append({"name": "The Core", "pos": Vector3.ZERO})
 
 
@@ -102,6 +103,17 @@ func _board(text: String, q: int, x: float, z: float, y: float, wide: float, hig
 		_put(neon, q, x + 0.27, z, y + (high - 0.3 if s > 0.0 else 0.0), 0.1, 0.3, wide)
 		_put(neon, q, x + 0.27, z + s * (wide / 2.0 - 0.15), y, 0.1, high, 0.3)
 	_map.sign_text(text, turn(q, x + 0.36, z, y + high / 2.0), turn(q, 1.0, 0.0), wide / (text.length() * 0.56), neon, 260.0)
+
+
+## The owner's parts shop, beside the start and clear of the run-up.
+func _cube_works() -> void:
+	var at := Vector3(-58.5, 0, -121.0)
+	_map._prop("cube_works", "neon_aqua", at, PI)
+	_map._solid(AABB(at + Vector3(-2.9, 0, -1.3), Vector3(5.8, 3.05, 2.8)))
+	_map._solid(AABB(at + Vector3(2.45, 0, 1.05), Vector3(1.05, 1.2, 1.0))) # the cases
+	_map._prop("pool", "neon_orange", at + Vector3(0, 0.17, -3.0), 0.0, 9.0)
+	_map._foot(AABB(at + Vector3(-2.9, 0, -1.3), Vector3(5.8, 3.05, 2.6)))
+	_map.landmarks.append({"name": "Cube Works", "pos": at + Vector3(0, 0, -4.0)})
 
 
 # ================================================================ the Core
