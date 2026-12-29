@@ -133,7 +133,7 @@ func send(text: String) -> bool:
 	if text == "" or not ready_to_use() or _t - _sent_at < 0.8:
 		return false
 	_sent_at = _t
-	online.net.tell({"t": "say", "x": text})
+	online.net.tell_team({"t": "say", "x": text})
 	_add(online.net.id, text)
 	return true
 
@@ -193,7 +193,7 @@ func _fill() -> void:
 			box.remove_child(old)
 			old.queue_free()
 	for l: Dictionary in lines.slice(-5):
-		var line := GameSkin.label("%s:  %s" % [_who(l.id), l.text], 24, Friend.COLORS[l.id].lightened(0.25))
+		var line := GameSkin.label("%s:  %s" % [_who(l.id), l.text], 24, Friend.COLORS[l.id % Net.SEATS].lightened(0.25))
 		line.clip_text = true
 		_past.add_child(line)
 	if lines.is_empty():
@@ -203,7 +203,7 @@ func _fill() -> void:
 		b.name = "Mute%d" % id
 		b.focus_mode = FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 22)
-		b.add_theme_color_override("font_color", Friend.COLORS[id])
+		b.add_theme_color_override("font_color", Friend.COLORS[id % Net.SEATS])
 		b.pressed.connect(mute.bind(id, not muted.has(id)))
 		_mutes.add_child(b)
 
@@ -245,6 +245,6 @@ func _draw() -> void:
 		var text: String = l.text
 		var full := minf(room, Hud.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x)
 		draw_rect(Rect2(206 * u, y - 21 * u, wide + full + 16 * u, 28 * u), Color(0.02, 0.05, 0.07, 0.6 * a))
-		draw_string(Hud.FONT, Vector2(213 * u, y), who, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(Friend.COLORS[l.id].lightened(0.2), a))
+		draw_string(Hud.FONT, Vector2(213 * u, y), who, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(Friend.COLORS[l.id % Net.SEATS].lightened(0.2), a))
 		draw_string(Hud.FONT, Vector2(213 * u + wide, y), text, HORIZONTAL_ALIGNMENT_LEFT, room, px, Color(Hud.INK, a))
 		y += 30.0 * u

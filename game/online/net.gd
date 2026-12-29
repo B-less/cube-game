@@ -15,6 +15,7 @@ enum State { OFF, CALLING, IN, AGAIN }
 
 const ADDRESS := "wss://cube-game.b-less.workers.dev"
 const VERSION := 1 # raise it when phones with different versions cannot play together
+const SEATS := 4 # in one room. On a shared map 0 to 3 are the first room, 4 to 7 the second, ...
 const LETTERS := "BCDFGHJKLMNPQRSTVWXZ"
 const PING := 3.0
 const DEAF := 9.0 # hearing nothing for this long means the signal is gone
@@ -25,6 +26,7 @@ var state := State.OFF
 var code := ""
 var id := -1
 var here: Array[int] = []
+var open := false # an open room shares its map with up to three other rooms, see worker.js
 var lag := 0.0 # tests only: seconds added to everything that comes in
 var jitter := 0.0
 
@@ -44,8 +46,9 @@ func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 
 
-func make() -> void:
+func make(p_open := false) -> void:
 	_tries = 0
+	open = p_open
 	_make()
 
 
@@ -58,6 +61,7 @@ func _make() -> void:
 
 func join(p_code: String) -> void:
 	code = p_code
+	open = false # the server says so if it is
 	_call_up("join")
 
 
@@ -71,6 +75,7 @@ func leave() -> void:
 	here.clear()
 	id = -1
 	code = ""
+	open = false
 
 
 func is_in() -> bool:
@@ -128,6 +133,17 @@ func send(bytes: PackedByteArray) -> void:
 		_line.send(bytes, WebSocketPeer.WRITE_MODE_BINARY)
 
 
+## Only to the player's own room, also on a shared map. For anything people typed.
+func tell_team(message: Dictionary) -> void:
+	message.team = true
+	tell(message)
+
+
+## Do these two sit in the same room?
+static func together(a: int, b: int) -> bool:
+	return a >= 0 and b >= 0 and a / SEATS == b / SEATS
+
+
 func tell(message: Dictionary, to := -1) -> void:
 	if state == State.IN and _line.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		if to >= 0:
@@ -144,7 +160,9 @@ func _call_up(how: String) -> void:
 		state = State.CALLING
 	_line = WebSocketPeer.new()
 	_line.handshake_headers = PackedStringArray(["User-Agent: cube-game"])
-	var url := "%s/room/%s?how=%s&v=%d" % [address, code, how, VERSION]
+	var url := "%s/room/%s?how=%s&v=%d&w=1" % [address, code, how, VERSION]
+	if open:
+		url += "&open=1"
 	if how == "back":
 		url += "&id=%d&key=%s" % [id, _key]
 	if _line.connect_to_url(url) != OK:
@@ -248,7 +266,7 @@ func _hear(message: Variant) -> void:
 		"hi":
 			_welcome(m)
 		"in":
-			if from in range(4) and not from in here:
+			if from >= 0 and from < 16 and not from in here:
 				here.append(from)
 				came.emit(from)
 		"out":
@@ -265,6 +283,9 @@ func _welcome(m: Dictionary) -> void:
 	var again := state == State.AGAIN and int(m.id) == id
 	id = int(m.id)
 	_key = str(m.key)
+	open = m.get("code") is String
+	if open:
+		code = m.code
 	here.clear()
 	for other: Variant in m.here:
 		here.append(int(other))

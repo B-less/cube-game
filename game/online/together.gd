@@ -102,7 +102,7 @@ func _show(id: int, text: String, ms := SIGN_MS) -> void:
 	_signs[id] = Time.get_ticks_msec() + ms
 	if id == g.online.net.id:
 		_label.text = text
-		_label.modulate = Friend.COLORS[id]
+		_label.modulate = Friend.COLORS[id % Net.SEATS]
 		_label.show()
 	else:
 		g.online.friends[id].sign = text

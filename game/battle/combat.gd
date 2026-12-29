@@ -30,8 +30,8 @@ func setup(game: Node) -> void:
 func frame(dt: float) -> void:
 	duel.frame(dt)
 	g.runner.hold(fight.weapon if fight.on and g.me == g.Me.FOOT and g.it == g.It.POCKET and fight.standing() else "")
-	for id: int in g.online.friends:
-		var f: Friend = g.online.friends[id]
+	for id: int in g.online.everyone:
+		var f: Friend = g.online.everyone[id]
 		f.runner.hold(f.weapon if f.field and f.me == 0 and f.it == Friend.IT.POCKET else "")
 	if not fight.on:
 		if visible:
@@ -121,7 +121,7 @@ func strike(what: String, id: int, d: float, at: Vector3, weapon: String) -> voi
 	g._spark(at, 0.3)
 	if what == "shard":
 		shards.strike(id, d)
-	elif g.online.friends.has(id):
+	elif g.online.everyone.has(id):
 		duel.strike(id, d, weapon)
 
 
@@ -133,8 +133,8 @@ func players() -> Array[Dictionary]:
 		var driving: bool = g.me == g.Me.DRIVE
 		out.append({"id": g.online.net.id if g.online.net.is_in() else -1, "size": 1.7 if driving else 0.5,
 			"head": g.body.pos + Vector3.UP * (3.0 if g.kind == "robot" else 0.8) if driving else g.pos + Vector3.UP * 1.62})
-	for id: int in g.online.friends:
-		var f: Friend = g.online.friends[id]
+	for id: int in g.online.everyone:
+		var f: Friend = g.online.everyone[id]
 		if f.field and not f.out and f.me != 3 and f.heard < 2.0:
 			out.append({"id": id, "size": 1.7 if f.me == 2 else 0.5,
 				"head": f.pos + Vector3.UP * (3.0 if f.kind == "robot" else 0.8) if f.me == 2 else f.feet + Vector3.UP * 1.62})
@@ -234,6 +234,6 @@ func _contacts() -> void:
 		if s.health > 0.0:
 			list.append({"at": s.pos + Vector3.DOWN * 1.4, "health": s.health, "max": s.most, "seen": s.foe != -2 or s.pos.distance_to(g.battle.eye) < 26.0})
 	for t in duel.alive():
-		var f: Friend = g.online.friends[t.id]
-		list.append({"at": f.feet if f.me != 2 else f.pos, "health": f.health, "max": Fight.HEALTH, "seen": f.feet.distance_to(g.battle.eye) < 40.0, "name": f.called()})
+		var f: Friend = g.online.everyone[t.id]
+		list.append({"at": f.feet if f.me != 2 else f.pos, "health": f.health, "max": Fight.HEALTH, "seen": f.feet.distance_to(g.battle.eye) < 40.0, "name": f.called(), "id": t.id})
 	g.battle.contacts = list

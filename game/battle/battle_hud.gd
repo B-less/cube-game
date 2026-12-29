@@ -253,10 +253,13 @@ func _radar() -> void:
 		var unit := Vector2.UP.rotated(view.g.cam_yaw + PI * .5 * j)
 		draw_line(p + unit * 75, p + unit * 88, LINE, 2)
 		if j == 2: _txt(p + unit * 93, "N", 14, WHITE, 3)
+	var rivals := []
 	for c in view.contacts:
+		rivals.append(c.get("id", -1))
 		_pin(c.at + Vector3.UP * 2.4, "enemy" if c.get("seen", true) else "hidden", RED, c.get("name", ""), c.health / maxf(.01, c.max))
 	for friend: Dictionary in view.g.hud.friends:
-		_pin(friend.at + Vector3.UP * 2.2, "friend", BLUE, "ALLY")
+		if not friend.get("mate", true) or friend.get("id", -2) in rivals: continue # already shown in red
+		_pin(friend.at + Vector3.UP * 2.2, "friend", BLUE, friend.get("name", "ALLY"))
 	for drop in view.powers.drops:
 		if drop.wait <= 0: _pin(drop.p + Vector3.UP * 2.05, "drop", drop.color, drop.id.to_upper())
 	_pin(Breakfield.EXIT + Vector3.UP * 3, "exit", GOLD, "EXIT")

@@ -189,7 +189,7 @@ func _collect(dt: float, real: float) -> void:
 ## Returns true if it is ours at once, false if another phone has to decide.
 func _take(b: Bit) -> bool:
 	var maker := _maker(b.key)
-	if maker == _me() or maker < 0 or not g.online.friends.has(maker):
+	if maker == _me() or maker < 0 or not g.online.everyone.has(maker):
 		_credit(b.worth)
 		_announce(b.key, _me(), b.i)
 		return true
@@ -288,7 +288,7 @@ func hear(id: int, m: Dictionary) -> bool:
 						break
 		"got": # only the maker may say so, or anyone once the maker has left
 			var maker := _maker(key)
-			if maker != id and (maker == _me() or g.online.friends.has(maker)) or not _whole(m.get("w"), -1, 3):
+			if maker != id and (maker == _me() or g.online.everyone.has(maker)) or not _whole(m.get("w"), -1, 15):
 				return false
 			for i: float in _list(m.get("i")):
 				var name_ := "%s/%d" % [key, int(i)]

@@ -198,8 +198,11 @@ func _make_online() -> void:
 		title = false
 		hud.visible = true
 		restart()
-		pos += Vector3(1.4 * (online.net.id - 1.5), 0, 0) # side by side at the start
-		hud.say("Room " + online.net.code, "You are %s. Give your friends the code" % online.name_of(online.net.id), 5.0))
+		pos += Vector3(1.4 * (online.net.id % Net.SEATS - 1.5), 0, -2.4 * (online.net.id / Net.SEATS)) # side by side at the start, one row for each room
+		var hint := "You are %s. Give your friends the code" % online.name_of(online.net.id)
+		if online.net.open:
+			hint = "You are the %s room. Friends can join with the code" % Friend.TEAMS[online.net.id / Net.SEATS]
+		hud.say("Room " + online.net.code, hint, 5.0))
 	menu.visit_pressed.connect(visit)
 
 

@@ -216,6 +216,8 @@ func _go() -> void:
 	_check("leaving is seen at once", await _until(func() -> bool: return a.online.friends.is_empty(), 2.0))
 	_check("last player has no co-op UI", not a.hud.signs_visible and not a.online.together.pairs[0].marker.visible and a.online.together.throws.is_empty())
 	a.online.leave()
+	if address.begins_with("ws://"): # real players may be on the shared maps of the live server
+		await _shared()
 	for g: Node in [a, b]:
 		g.set_process(false)
 		await _until(func() -> bool: return not g.world.loading(), 20.0)
@@ -506,6 +508,74 @@ func _battle() -> void:
 	for g: Node in [a, b]:
 		g.bits.clear()
 		g.parts.carried = 0
+
+
+## Two different rooms on one map.
+func _shared() -> void:
+	for g: Node in [a, b]:
+		g.online.leave()
+		g.restart()
+	await _sleep(0.5)
+	a.parts.player = "Kofi"
+	a.online.net.make(true)
+	await _until(func() -> bool: return a.online.net.is_in(), 8.0)
+	b.online.net.make(true)
+	_check("two open rooms are on one map", await _until(func() -> bool: return b.online.net.is_in() and a.online.everyone.size() == 1 and b.online.everyone.size() == 1, 8.0), "%s and %s" % [a.online.net.code, b.online.net.code])
+	_check("with their own codes and places", a.online.net.code != b.online.net.code and a.online.net.open and b.online.net.id == 4 and a.pos.distance_to(b.pos) > 1.0)
+	_check("they are not friends", a.online.friends.is_empty() and b.online.friends.is_empty() and not a.hud.chat_ready and not a.hud.signs_visible)
+	var sb: Friend = a.online.everyone[4]
+	var sa: Friend = b.online.everyone[0]
+	_check("but they see each other", await _until(func() -> bool: return sa.visible and sb.visible, 3.0))
+	await _sleep(0.6)
+	_check("as a colour, not by the typed name", sa.called() == "Red 1" and sa.nick == "" and sb.called() == "Blue 1", sa.called())
+	a.online.net.tell({"t": "say", "x": "psst"}, 4) # even from a changed game
+	a.online.net.tell({"t": "look", "n": "Rude"}, 4)
+	a.online.net.tell({"t": "rule", "on": true}, 4)
+	await _sleep(0.6)
+	_check("strangers cannot write to them", b.chat.lines.is_empty() and sa.called() == "Red 1" and not b.combat.duel.on)
+	var c := _game()
+	await _sleep(0.5)
+	c.online.net.join(a.online.net.code)
+	_check("a friend joins the open room", await _until(func() -> bool: return c.online.friends.has(0) and c.online.everyone.size() == 2 and a.online.friends.has(1) and b.online.everyone.size() == 2, 8.0))
+	_check("and reads the name", await _until(func() -> bool: return c.online.name_of(0) == "Kofi", 3.0))
+	a.chat.send("only for us")
+	_check("chat stays in the room", await _until(func() -> bool: return c.chat.lines.size() == 1, 3.0) and b.chat.lines.is_empty())
+	# a stranger's cube is not theirs to take
+	_put(b, a.pos + Vector3(2, 0, 0))
+	a._throw(0.2, 0.0)
+	await _sleep(1.6)
+	b.online.net.tell({"t": "take", "k": a.kind}, 0)
+	await _sleep(0.5)
+	_check("a stranger cannot take a vehicle", b.online.offer.is_empty() and a.it != a.It.POCKET)
+	a.restart()
+	# enemies on the Breakfield, whatever the rule between friends is
+	a.portal.travel(true)
+	b.portal.travel(true)
+	c.portal.travel(true)
+	_check("an open room starts as a team", not a.combat.duel.on and not c.combat.duel.on)
+	b.combat.duel.set_rule(true)
+	await _sleep(0.5)
+	_check("one room's rule is not the other's", not a.combat.duel.on and not c.combat.duel.on)
+	await _until(func() -> bool: return sb.field and sa.field and a.online.everyone[1].field, 4.0)
+	var seen: Array = a.combat.duel.alive().map(func(t: Dictionary) -> int: return t.id)
+	_check("only the other room is an enemy", seen == [4], str(seen))
+	for g: Node in [a, b, c]:
+		g.combat.fight.safe = 0.0
+	a.combat.strike("friend", 4, 20.0, sb.feet, "snap") # too much for one shot: refused
+	a.combat.strike("friend", 4, 11.0, sb.feet, "snap")
+	_check("a hits the stranger", await _until(func() -> bool: return is_equal_approx(b.combat.fight.shield, 39.0), 3.0), "%.0f shield" % b.combat.fight.shield)
+	_check("all three see the same Shards", c.combat.shards.leading() == false and b.combat.shards.leading() == false and a.combat.shards.leading())
+	# the line drops
+	var code: String = b.online.net.code
+	b.online.net._line.close(3000, "test")
+	_check("a lost player comes back to the same map", await _until(func() -> bool: return b.online.net.state == Net.State.AGAIN, 5.0) and await _until(func() -> bool: return b.online.net.is_in() and b.online.net.code == code and b.online.everyone.size() == 2, 12.0), "%s seat %d" % [b.online.net.code, b.online.net.id])
+	b.online.leave()
+	_check("one room leaves, the other stays", await _until(func() -> bool: return a.online.everyone.size() == 1 and a.online.friends.size() == 1, 3.0))
+	c.online.leave()
+	a.online.leave()
+	c.set_process(false)
+	await _until(func() -> bool: return not c.world.loading(), 20.0)
+	c.queue_free()
 
 
 func _core_group() -> void:

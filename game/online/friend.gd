@@ -5,12 +5,17 @@ extends Node3D
 
 const NAMES := ["Coral", "Aqua", "Lime", "Violet"]
 const COLORS := [Color(1.0, 0.42, 0.30), Color(0.30, 0.90, 1.0), Color(0.75, 1.0, 0.25), Color(0.72, 0.52, 1.0)]
+## Rooms that share the map. Strangers are shown by their room's colour and a number, never
+## by the name they typed.
+const TEAMS := ["Red", "Blue", "Gold", "White"]
+const TEAM_COLORS := [Color(1.0, 0.24, 0.20), Color(0.36, 0.52, 1.0), Color(1.0, 0.76, 0.16), Color(0.94, 0.95, 1.0)]
 const KINDS := ["car", "bike", "glider", "robot", "bridge"]
 const SIZE := 60 # bytes in one position message
 const IT := {"POCKET": 0, "WIND": 1, "AIR": 2, "READY": 3, "ROOF": 4, "DRIVE": 5, "FOLD": 6}
 
 const LONGEST := 12 # letters in a name
 
+var mate := true # in the player's own room
 var nick := "" # what they call themselves
 var quiet := false # muted: then their name is not shown either
 var greet := false # say that they joined, as soon as we know their name
@@ -35,6 +40,7 @@ var deck := {} # the bridge they have laid, like WorldMap.bridge
 var parts := Parts.new()
 # in the Breakfield, see game/battle/duel.gd
 var field := false
+var pinned := false # the battle screen shows the name, so we need not
 var out := false
 var health := 100.0
 var weapon := "snap"
@@ -53,13 +59,15 @@ var _delay := 0.16
 var _me_t := 0.0
 var _it_t := 0.0
 var _now := 0.0
+var _still := false
 var _wreck_t := -1.0 # seconds since their crash
 var _wreck_v := Vector3.ZERO
 var _wreck_wait := 0.0
 
 
-func _init(p_id := 0) -> void:
+func _init(p_id := 0, p_mate := true) -> void:
 	id = p_id
+	mate = p_mate
 
 
 ## Whatever a player or another phone gives as a name, made safe to show.
@@ -69,12 +77,18 @@ static func clean_name(from: Variant) -> String:
 
 ## What to call them on screen.
 func called() -> String:
-	return NAMES[id] if nick == "" or quiet else nick
+	if not mate:
+		return "%s %d" % [TEAMS[id / Net.SEATS], id % Net.SEATS + 1]
+	return NAMES[id % Net.SEATS] if nick == "" or quiet else nick
+
+
+func color() -> Color:
+	return COLORS[id % Net.SEATS] if mate else TEAM_COLORS[id / Net.SEATS]
 
 
 func _ready() -> void:
 	add_child(runner)
-	runner.tint(COLORS[id])
+	runner.tint(color())
 	add_child(_bridge)
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE * 0.2
@@ -83,11 +97,11 @@ func _ready() -> void:
 	_cube_mat.emission_energy_multiplier = 1.2
 	_cube.material_override = _cube_mat
 	add_child(_cube)
-	_name.text = NAMES[id]
+	_name.text = called()
 	_name.font = Hud.FONT
 	_name.font_size = 40
 	_name.outline_size = 10
-	_name.modulate = COLORS[id]
+	_name.modulate = color()
 	_name.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_name.fixed_size = true
 	_name.no_depth_test = true
@@ -144,7 +158,7 @@ func hear(b: PackedByteArray) -> void:
 	for v: Vector3 in [s.feet, s.run, s.pos, s.vel]:
 		if not v.is_finite() or v.length() > 3000.0:
 			return
-	if not is_finite(s.yaw) or not is_finite(s.walk) or q.length_squared() < 1.0 or s.me > 3 or s.it > 6 or s.host > 3:
+	if not is_finite(s.yaw) or not is_finite(s.walk) or q.length_squared() < 1.0 or s.me > 3 or s.it > 6 or s.host > 15:
 		return
 	s.turn = q.normalized()
 	if not _snaps.is_empty() and s.t <= _snaps.back().t:
@@ -294,6 +308,14 @@ func advance(dt: float, eye: Vector3, host_car: Vehicle, host_kind: String) -> v
 	var away := _name.position.distance_to(eye)
 	_name.text = sign if sign != "" else called() if away < 60.0 else "%s  %d m" % [called(), roundi(away)]
 	_name.modulate.a = 0.45 if heard > 2.0 else 1.0
+	_name.visible = (sign != "" or not pinned) and (mate or away < 45.0) # sixteen names at once would hide the city
+	# far away nobody sees the arms swing, and a phone has better things to do
+	var still := away > 95.0
+	if still != _still:
+		_still = still
+		runner.process_mode = PROCESS_MODE_DISABLED if still else PROCESS_MODE_INHERIT
+	if away > 330.0 and not mate:
+		visible = false
 
 
 func _body(s: Dictionary, host_car: Vehicle, host_kind: String, dt: float) -> void:

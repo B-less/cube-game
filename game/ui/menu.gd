@@ -85,7 +85,7 @@ func pause(quality: int) -> void:
 	if online.net.state == Net.State.OFF:
 		_add("Play with friends", friends)
 	else:
-		_box.add_child(GameSkin.label("Room %s" % online.net.code, 40, GameSkin.LIME))
+		_box.add_child(GameSkin.label("Room %s%s" % [online.net.code, "   %s, open" % Friend.TEAMS[online.net.id / Net.SEATS] if online.net.open and online.net.is_in() else ""], 40, GameSkin.LIME))
 		if not online.friends.is_empty():
 			var row := HBoxContainer.new()
 			row.name = "Friends"
@@ -96,7 +96,7 @@ func pause(quality: int) -> void:
 				var b := GameSkin.button(online.name_of(id), 60)
 				b.clip_text = true
 				b.add_theme_font_size_override("font_size", 21)
-				b.add_theme_color_override("font_color", Friend.COLORS[id])
+				b.add_theme_color_override("font_color", Friend.COLORS[id % Net.SEATS])
 				b.pressed.connect(func() -> void:
 					resume()
 					visit_pressed.emit(id))
@@ -131,10 +131,19 @@ func friends(note := "") -> void:
 	_clear()
 	_box.add_child(GameSkin.label("Play with friends", 48))
 	_name_row()
-	_add("Make a room", func() -> void:
-		if not _busy:
-			_wait_for("Making a room...")
-			online.net.make()).name = "Make"
+	var row := HBoxContainer.new()
+	row.name = "Kinds"
+	row.add_theme_constant_override("separation", 10)
+	for kind: Array in [["Make", "Private room", false], ["Open", "Open room", true]]:
+		var b := GameSkin.button(kind[1], 64)
+		b.name = kind[0]
+		b.pressed.connect(func() -> void:
+			if not _busy:
+				_wait_for("Making a room...")
+				online.net.make(kind[2]))
+		row.add_child(b)
+	_box.add_child(row)
+	_box.add_child(GameSkin.label("Open: other rooms share your map. They cannot chat with you.", 19, Color(GameSkin.INK, 0.75)))
 	_box.add_child(GameSkin.label("or type a friend's code", 26, Color(GameSkin.INK, 0.75)))
 	var shown := GameSkin.label(_spaced(), 52, GameSkin.LIME)
 	shown.name = "Code"
@@ -209,7 +218,7 @@ func _wait_for(text: String) -> void:
 func _refused(why: String) -> void:
 	_typed = ""
 	if visible:
-		friends({"room": "There is no room with that code", "full": "That room is full (4 players)", "old": "You need the same version of the game"}.get(why, "Could not connect. Check your internet"))
+		friends({"room": "There is no room with that code", "full": "That room is full", "old": "You need the same version of the game"}.get(why, "Could not connect. Check your internet"))
 
 
 ## We are in a room: get out of the way.

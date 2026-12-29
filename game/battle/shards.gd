@@ -47,6 +47,7 @@ var _time := 0.0
 var _send := 0.0
 var _heard := 99.0 # seconds since the thinking phone last spoke
 var _allow := {} # friend -> damage they may still do
+var _bite := 60.0 # what Shards run by another phone may still do to us
 
 
 func setup(p_combat: Combat) -> void:
@@ -91,8 +92,8 @@ func reset() -> void:
 ## True on the phone that thinks for the Shards.
 func leading() -> bool:
 	var me: int = g.online.net.id if g.online.net.is_in() else -1
-	for id: int in g.online.friends:
-		if id < me and g.online.friends[id].field:
+	for id: int in g.online.everyone:
+		if id < me and g.online.everyone[id].field:
 			return false
 	return true
 
@@ -108,6 +109,7 @@ func alive() -> Array[Dictionary]:
 func frame(dt: float) -> void:
 	_time += dt
 	_heard += dt
+	_bite = minf(60.0, _bite + 45.0 * dt)
 	for id: int in _allow:
 		_allow[id] = minf(170.0, _allow[id] + 130.0 * dt)
 	if leading():
@@ -115,7 +117,7 @@ func frame(dt: float) -> void:
 		for i in all.size():
 			_think(i, all[i], foes, dt)
 		_send += dt
-		if _send > 0.2 and g.online.net.is_in() and not g.online.friends.is_empty():
+		if _send > 0.2 and g.online.net.is_in() and not g.online.everyone.is_empty():
 			_send = 0.0
 			var list := []
 			for s in all:
@@ -298,9 +300,9 @@ func strike(i: int, d: float) -> void:
 
 
 func _leader() -> int:
-	var low := 9
-	for id: int in g.online.friends:
-		if g.online.friends[id].field:
+	var low := 99
+	for id: int in g.online.everyone:
+		if g.online.everyone[id].field:
 			low = mini(low, id)
 	return low
 
@@ -353,7 +355,7 @@ func hear(id: int, m: Dictionary) -> void:
 			var i: Variant = m.get("i")
 			var d: Variant = m.get("d")
 			var left: float = _allow.get(id, 170.0)
-			if not leading() or not i is float or not d is float or i < 0 or i >= all.size() or not is_finite(d) or d <= 0.0 or d > 100.0 or d > left or not g.online.friends[id].field:
+			if not leading() or not i is float or not d is float or i < 0 or i >= all.size() or not is_finite(d) or d <= 0.0 or d > 100.0 or d > left or not g.online.everyone[id].field:
 				return
 			_allow[id] = left - d
 			_lose(int(i), d, id)
@@ -372,4 +374,7 @@ func hear(id: int, m: Dictionary) -> void:
 			var d: Variant = m.get("d")
 			if id != _leader() or leading() or a == null or b == null or not d is float or not m.get("w") is float:
 				return
-			combat.shot_at(a, b, int(m.w), clampf(d, 0.0, 13.0) if is_finite(d) else 0.0)
+			var bite := clampf(d, 0.0, minf(13.0, _bite)) if is_finite(d) else 0.0
+			if int(m.w) == g.online.net.id:
+				_bite -= bite
+			combat.shot_at(a, b, int(m.w), bite)

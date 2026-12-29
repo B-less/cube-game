@@ -104,7 +104,8 @@ jobs:
         continue-on-error: true
         run: |
           bad=0
-          (cd server && node test/rooms.mjs wss://cube-game.b-less.workers.dev) || bad=1
+          # open rooms are only tried when the commit says [open]: real players may be on that map
+          (cd server && OPEN=${{ contains(github.event.head_commit.message, '[open]') && '1' || '' }} node test/rooms.mjs wss://cube-game.b-less.workers.dev) || bad=1
           CUBE_SERVER=wss://cube-game.b-less.workers.dev timeout 240 ~/godot/godot --headless --path . -s tests/online.gd || bad=1
           exit $bad
 

@@ -4,7 +4,7 @@ extends Node
 ## room and handles what they do to each other: catch a cube, ride along, share a bridge.
 ##
 ## Messages between players, all sent with `net.tell()`:
-##   look {fit, n}       the parts they wear and their name, which may be empty
+##   look {fit, n}       the parts they wear. n, their name, only goes to the own room
 ##   lay {a, b}, unlay   their bridge
 ##   take {k}            "may I have the vehicle you threw?", to its owner
 ##   give {k, p, r, v, f, air}   the owner's yes. Without it nothing happens.
@@ -23,7 +23,8 @@ var g: Node
 var chat: Chat
 var net := Net.new()
 var together := preload("res://game/online/together.gd").new()
-var friends := {} # id -> Friend
+var friends := {} # id -> Friend: the player's own room
+var everyone := {} # id -> Friend: also the players of other rooms on a shared map
 var ride := -1 # whose vehicle the player sits in
 var offer := {} # what the big button would do now: act, id, text
 var _beat := 0.0
@@ -42,14 +43,16 @@ func setup(game: Node) -> void:
 	net.came.connect(func(id: int) -> void:
 		_add(id)
 		_introduce(id)
-		(friends[id] as Friend).greet = true)
+		(everyone[id] as Friend).greet = friends.has(id))
 	net.left.connect(func(id: int) -> void:
 		var who := name_of(id)
+		var mate := friends.has(id)
 		_remove(id)
-		g.hud.say(who + " left", "", 2.0))
+		if mate:
+			g.hud.say(who + " left", "", 2.0))
 	net.moved.connect(func(id: int, b: PackedByteArray) -> void:
-		if friends.has(id):
-			(friends[id] as Friend).hear(b))
+		if everyone.has(id):
+			(everyone[id] as Friend).hear(b))
 	net.told.connect(_told)
 	net.ended.connect(func() -> void:
 		_clear()
@@ -67,7 +70,7 @@ func names() -> Array[int]:
 func name_of(id: int) -> String:
 	if id == net.id and g.parts.player != "":
 		return g.parts.player
-	return (friends[id] as Friend).called() if friends.has(id) else Friend.NAMES[id]
+	return (everyone[id] as Friend).called() if everyone.has(id) else Friend.NAMES[id % Net.SEATS]
 
 
 func leave() -> void:
@@ -78,7 +81,7 @@ func leave() -> void:
 
 func _clear() -> void:
 	hop_off()
-	for id: int in friends.keys():
+	for id: int in everyone.keys():
 		_remove(id)
 
 
@@ -92,22 +95,27 @@ func _joined() -> void:
 
 
 func _add(id: int) -> void:
-	if friends.has(id):
+	if everyone.has(id):
 		return
-	var f := Friend.new(id)
-	friends[id] = f
-	together.room_changed()
+	var mate := Net.together(id, net.id)
+	var f := Friend.new(id, mate)
+	everyone[id] = f
+	if mate:
+		friends[id] = f
+		together.room_changed()
 	g.add_child(f)
 
 
 func _remove(id: int) -> void:
-	if not friends.has(id):
+	if not everyone.has(id):
 		return
 	if ride == id:
 		hop_off()
-	(friends[id] as Friend).queue_free()
-	friends.erase(id)
-	together.room_changed()
+	(everyone[id] as Friend).queue_free()
+	everyone.erase(id)
+	if friends.has(id):
+		friends.erase(id)
+		together.room_changed()
 	_decks()
 
 
@@ -118,7 +126,11 @@ func _introduce(to: int) -> void:
 	var fit := {}
 	for slot: String in Parts.SLOTS:
 		fit[slot] = g.parts.fitted(slot)
-	net.tell({"t": "look", "fit": fit, "n": g.parts.player}, to)
+	net.tell({"t": "look", "fit": fit}, to)
+	if to < 0:
+		net.tell_team({"t": "look", "n": g.parts.player})
+	elif friends.has(to):
+		net.tell({"t": "look", "n": g.parts.player}, to)
 	if _bridge_sent and not g.world.map.bridge.is_empty():
 		_tell_bridge(to)
 
@@ -134,12 +146,12 @@ func _process(dt: float) -> void:
 		return
 	_beat += dt
 	_still += dt
-	if _beat < BEAT or friends.is_empty():
+	if _beat < _pace() or everyone.is_empty():
 		if _still > 5.0: # alone in the room: only show the server that we are still here
 			_still = 0.0
 			net.send(PackedByteArray([0]))
 		return
-	_beat = fmod(_beat, BEAT)
+	_beat = fmod(_beat, _pace())
 	var laid: bool = not g.world.map.bridge.is_empty()
 	if laid != _bridge_sent:
 		_bridge_sent = laid
@@ -157,28 +169,42 @@ func _process(dt: float) -> void:
 	net.send(b)
 
 
+## On a shared map: often only while somebody is near enough to see it.
+func _pace() -> float:
+	if not net.open:
+		return BEAT
+	var me: Vector3 = g.world.focus
+	var closest := INF
+	for id: int in everyone:
+		closest = minf(closest, me.distance_to(everyone[id].pos if everyone[id].me == 2 else everyone[id].feet))
+	return BEAT if closest < 90.0 else BEAT * 2.0 if closest < 280.0 else BEAT * 4.0
+
+
 ## Every frame, before the player moves.
 func frame(dt: float) -> void:
 	_asked = maxf(0.0, _asked - dt)
-	for id: int in friends:
-		var f: Friend = friends[id]
+	for id: int in everyone:
+		var f: Friend = everyone[id]
 		var in_car: Vehicle = null
 		var in_kind := ""
 		if f.host == net.id and g.me == g.Me.DRIVE:
 			in_car = g.car
 			in_kind = g.kind
-		elif friends.has(f.host) and f.host != id:
-			in_car = friends[f.host].car
-			in_kind = friends[f.host].kind
+		elif everyone.has(f.host) and f.host != id:
+			in_car = everyone[f.host].car
+			in_kind = everyone[f.host].kind
+		f.pinned = f.field and g.combat.fight.on # the battle screen writes the name itself
 		f.advance(dt, g.cam.position, in_car, in_kind)
 	if ride >= 0 and not _can_stay():
 		hop_off()
 	_look_around()
 	var dots: Array[Dictionary] = []
-	for id: int in friends:
-		dots.append({"at": friends[id].pos if friends[id].me == 2 else friends[id].feet, "color": Friend.COLORS[id]})
+	for id: int in everyone:
+		var f: Friend = everyone[id]
+		if f.mate or f.visible:
+			dots.append({"at": f.pos if f.me == 2 else f.feet, "color": f.color(), "mate": f.mate, "id": id, "name": f.called()})
 	g.hud.friends = dots
-	g.hud.room = "" if net.state == Net.State.OFF else "Finding the room again..." if net.state == Net.State.AGAIN else "Room %s   %d of 4" % [net.code, friends.size() + 1]
+	g.hud.room = "" if net.state == Net.State.OFF else "Finding the room again..." if net.state == Net.State.AGAIN else "Room %s   %d of 4%s" % [net.code, friends.size() + 1, "   %d on the map" % (everyone.size() + 1) if net.open else ""]
 	g.hud.offer = offer.get("text", "")
 
 
@@ -258,9 +284,11 @@ func hop_off() -> void:
 
 
 func _told(id: int, m: Dictionary) -> void:
-	if not friends.has(id):
+	if not everyone.has(id):
 		return
-	var f: Friend = friends[id]
+	var f: Friend = everyone[id]
+	if not f.mate and m.get("t") in ["say", "take", "give", "rule"]: # only between friends
+		return
 	match m.get("t"):
 		"lot": # many small ones in one message
 			if m.get("m") is Array and m.m.size() <= 60:
@@ -281,8 +309,9 @@ func _told(id: int, m: Dictionary) -> void:
 				_broke(f, m)
 		"look":
 			f.wear(m.get("fit"))
-			f.nick = Friend.clean_name(m.get("n"))
-			if f.greet:
+			if f.mate and m.has("n"):
+				f.nick = Friend.clean_name(m.n)
+			if f.greet and m.has("n"):
 				f.greet = false
 				g.hud.say(f.called() + " joined", "", 2.0)
 		"lay":
@@ -347,16 +376,16 @@ func _vector(v: Variant) -> Variant:
 
 func _decks() -> void:
 	var all: Array[Dictionary] = []
-	for id: int in friends:
-		if not friends[id].deck.is_empty():
-			all.append(friends[id].deck)
+	for id: int in everyone:
+		if not everyone[id].deck.is_empty():
+			all.append(everyone[id].deck)
 	g.world.map.friend_bridges = all
 
 
 ## True while a friend stands on the player's own bridge.
 func someone_on_bridge() -> bool:
-	for id: int in friends:
-		var p: Vector3 = friends[id].feet
-		if friends[id].me == 0 and absf(g.world.map.bridge_top(p.x, p.z) - p.y) < 1.2:
+	for id: int in everyone:
+		var p: Vector3 = everyone[id].feet
+		if everyone[id].me == 0 and absf(g.world.map.bridge_top(p.x, p.z) - p.y) < 1.2:
 			return true
 	return false

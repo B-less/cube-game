@@ -4,6 +4,8 @@ extends Node
 ## only it knows what its player saw. The phone that is hit checks that it was possible,
 ## and is the only one that ever takes health away from its own player.
 ##
+## Players of other rooms on a shared map are always enemies here. The rule is only for friends.
+##
 ## Messages:  vit {h, s, o, w, f}  health, shield, out, weapon, in the field
 ##            pew {w, a, b}        a shot, for eyes and ears only
 ##            hit {w, d}           to the one who was hit
@@ -12,7 +14,7 @@ extends Node
 
 var g: Node
 var combat: Combat
-var on := true # may friends hurt each other?
+var on := true # may friends hurt each other? Starts as no in an open room
 var _t := 0.0
 var _said := []
 var _quiet := 9.0
@@ -25,13 +27,13 @@ func setup(p_combat: Combat) -> void:
 	combat = p_combat
 	g = combat.g
 	g.online.net.joined.connect(func() -> void:
-		on = true
+		on = not g.online.net.open # on a shared map the rooms fight each other, not themselves
 		_said = []
 		_allow.clear())
 	g.online.net.came.connect(func(_id: int) -> void:
 		_said = [] # they need to hear it all
-		if g.online.names().all(func(id: int) -> bool: return id > g.online.net.id or id == _id):
-			g.online.net.tell({"t": "rule", "on": on}))
+		if g.online.friends.has(_id) and g.online.names().all(func(id: int) -> bool: return id > g.online.net.id or id == _id):
+			g.online.net.tell({"t": "rule", "on": on}, _id))
 
 
 ## Runs everywhere, so that friends in the city know who is in the field.
@@ -41,7 +43,7 @@ func frame(dt: float) -> void:
 	_t += dt
 	for id: int in _allow:
 		_allow[id] = minf(170.0, _allow[id] + 110.0 * dt)
-	if _t < 0.25 or not g.online.net.is_in() or g.online.friends.is_empty():
+	if _t < 0.25 or not g.online.net.is_in() or g.online.everyone.is_empty():
 		return
 	_t = 0.0
 	var f := combat.fight
@@ -55,24 +57,24 @@ func frame(dt: float) -> void:
 func set_rule(value: bool) -> void:
 	on = value
 	if g.online.net.is_in():
-		g.online.net.tell({"t": "rule", "on": on})
+		g.online.net.tell_team({"t": "rule", "on": on})
 
 
 func shot(a: Vector3, b: Vector3, id: String) -> void:
-	if _pew > 0.0 or not g.online.net.is_in() or g.online.friends.is_empty():
+	if _pew > 0.0 or not g.online.net.is_in() or g.online.everyone.is_empty():
 		return
 	_pew = 0.1
 	g.online.net.post({"t": "pew", "w": id, "a": [snappedf(a.x, 0.01), snappedf(a.y, 0.01), snappedf(a.z, 0.01)], "b": [snappedf(b.x, 0.01), snappedf(b.y, 0.01), snappedf(b.z, 0.01)]})
 
 
 func _can(f: Friend) -> bool:
-	return on and f.field and not f.out and f.heard < 2.0
+	return (on or not f.mate) and f.field and not f.out and f.heard < 2.0
 
 
 func alive() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for id: int in g.online.friends:
-		var f: Friend = g.online.friends[id]
+	for id: int in g.online.everyone:
+		var f: Friend = g.online.everyone[id]
 		if _can(f) and f.me != 3:
 			out.append({"what": "friend", "id": id, "at": _middle(f), "size": _size(f)})
 	return out
@@ -91,7 +93,7 @@ func _size(f: Friend) -> float:
 func ray(from: Vector3, way: Vector3, far: float) -> Array:
 	var best := [far, -1]
 	for t in alive():
-		var f: Friend = g.online.friends[t.id]
+		var f: Friend = g.online.everyone[t.id]
 		var spots := [t.at] if f.me == 2 else [f.feet + Vector3.UP * 0.5, f.feet + Vector3.UP * 1.05, f.feet + Vector3.UP * 1.6]
 		for at: Vector3 in spots:
 			var d := Combat.ball(from, way, at, t.size if f.me == 2 else 0.42)
@@ -102,7 +104,7 @@ func ray(from: Vector3, way: Vector3, far: float) -> Array:
 
 func strike(id: int, d: float, weapon: String) -> void:
 	g.online.net.post({"t": "hit", "w": weapon, "d": snappedf(d, 0.1)}, id)
-	combat.fight.landed(_middle(g.online.friends[id]), d, false)
+	combat.fight.landed(_middle(g.online.everyone[id]), d, false)
 
 
 ## Our own player burst.
@@ -118,7 +120,7 @@ func by(id: int) -> void:
 
 # ================================================================ from other phones: trust nothing
 func hear(id: int, m: Dictionary) -> void:
-	var f: Friend = g.online.friends[id]
+	var f: Friend = g.online.everyone[id]
 	match m.t:
 		"vit":
 			if not m.get("h") is float or not m.get("s") is float or not m.get("o") is bool or not m.get("f") is bool or not Weapons.SPECS.has(m.get("w")):

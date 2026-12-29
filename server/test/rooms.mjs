@@ -80,5 +80,41 @@ await wait(300);
 const late = phone(room, "join");
 await until(() => late.code);
 check("an empty room is gone", late.code === 4004, late.code);
+// ---- open rooms on a shared map. Not on the live server, where real players may be: set OPEN=1 to do it anyway
+if (URL_.startsWith("ws://") || process.env.OPEN) {
+const open = (how, r = code(), more = "") => phone(r, how, `&open=1&w=1${more}`);
+const at = (p, x, z) => { const b = new DataView(new ArrayBuffer(60)); b.setUint8(0, 1); b.setFloat32(8, x, true); b.setFloat32(16, z, true); p.ws.send(b.buffer); };
+const r1 = open("make"); await until(() => r1.has("hi"));
+const r2 = open("make"); await until(() => r2.has("hi") && r1.has("in"));
+const [h1, h2] = [r1.has("hi"), r2.has("hi")];
+check("open rooms share a map", h1 && h2 && h1.code[0] === h2.code[0] && h1.code !== h2.code && h2.here.includes(h1.id) && Math.floor(h1.id / 4) !== Math.floor(h2.id / 4), `${h1?.code} ${h1?.id}, ${h2?.code} ${h2?.id}`);
+const m1 = phone(h1.code, "join", "&w=1"); await until(() => m1.has("hi"));
+check("a friend joins an open room with its code", Math.floor(m1.has("hi")?.id / 4) === Math.floor(h1.id / 4) && m1.has("hi").code === h1.code);
+const past = phone(h1.code, "join"); await until(() => past.code);
+check("a game that does not know shared maps is refused there", past.code === 4002, past.code);
+r1.say({ t: "say", x: "hello", team: true });
+r1.say({ t: "burst", k: 1 });
+await until(() => m1.has("burst") && r2.has("burst"));
+check("a team message stays in the room", m1.has("say")?.x === "hello" && m1.has("say").team === undefined && !r2.has("say"));
+at(r2, 0, 0); at(m1, 0, 0); at(r1, 50, 0); await until(() => r2.bin.length);
+r2.bin.length = 0; m1.bin.length = 0;
+for (let i = 0; i < 10; i++) { at(r1, 100, 0); await wait(30); }
+await wait(300);
+check("somebody near is seen all the time", r2.bin.length >= 9, r2.bin.length);
+r2.bin.length = 0; m1.bin.length = 0;
+for (let i = 0; i < 20; i++) { at(r1, 900, 0); await wait(60); }
+await wait(300);
+check("somebody far away only now and then, except friends", r2.bin.length >= 1 && r2.bin.length <= 4 && m1.bin.length >= 19, `${r2.bin.length} and ${m1.bin.length} of 20`);
+const lone = r2.has("hi"); r2.ws.close(); await wait(400);
+const r2b = open("back", h2.code, `&id=${lone.id}&key=${lone.key}`); await until(() => r2b.has("hi"));
+check("a lone player finds their open room again", r2b.has("hi")?.id === lone.id && r2b.has("hi").code === h2.code);
+const more = []; for (let i = 0; i < 4; i++) { const p = open("make"); await until(() => p.has("hi")); more.push(p); }
+const maps = new Set([h1, h2, ...more.map((p) => p.has("hi"))].map((h) => h.code[0]));
+check("when a map is full the next one opens", maps.size >= 2 && more.every((p) => p.has("hi").here.length <= 12), [...maps].join(" "));
+const alone = phone(code(), "make", "&w=1"); await until(() => alone.has("hi"));
+check("a private room stays private", alone.has("hi").here.length === 0 && !alone.has("hi").code);
+for (const p of [r1, m1, r2b, ...more, alone]) { p.say({ t: "bye" }); p.ws.close(); }
+await wait(300);
+}
 console.log(bad ? `${bad} failed` : "all good");
 process.exit(bad ? 1 : 0);
