@@ -62,6 +62,8 @@ func join(p_code: String) -> void:
 
 
 func leave() -> void:
+	if state == State.IN: # the server frees the seat at once; a closed line alone can take a while to be noticed
+		tell({"t": "bye"})
 	state = State.OFF
 	if _line != null:
 		_line.close(1000, "bye")

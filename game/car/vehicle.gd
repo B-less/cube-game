@@ -34,6 +34,8 @@ var _bob := 0.0
 var _paint: Array[StandardMaterial3D] = []
 var _rims: Array = [] # [node, surface, material name]
 var _glow: MeshInstance3D
+var _thrown: Array[Dictionary] = [] # how each part flies in a crash
+var _street := 0.0
 
 
 func _init(p_kind := "car") -> void:
@@ -162,6 +164,39 @@ func _joint(part: String) -> String:
 		"glider":
 			return id if id.begins_with("blades") else "base"
 	return id
+
+
+const WRECK := 1.25 # seconds until the last part has shrunk away
+
+
+## A crash: every part goes its own way. `v` is in world space, `street` the height it lands on.
+func burst(v: Vector3, street: float) -> void:
+	_street = street
+	_thrown.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for p in _parts:
+		var out: Vector3 = transform.basis * ((p.rest as Transform3D).origin - Vector3(0, 0.3, 0))
+		_thrown.append({"v": v * rng.randf_range(0.35, 0.95) + out * rng.randf_range(1.6, 4.2) + Vector3.UP * rng.randf_range(1.5, 6.0),
+			"axis": Vector3(rng.randf() - 0.5, rng.randf() - 0.5, rng.randf() - 0.5).normalized(), "rate": rng.randf_range(3.0, 13.0)})
+
+
+## The crash, `t` seconds after burst(). The vehicle itself stays where it was.
+func wreck_at(t: float) -> void:
+	visible = t < WRECK and not _thrown.is_empty()
+	_whole.visible = false
+	_pieces.visible = true
+	if not visible:
+		return
+	var back := transform.affine_inverse()
+	var size := maxf(0.01, 1.0 - smoothstep(0.65, WRECK, t))
+	for i in _nodes.size():
+		var rest: Transform3D = transform * (_parts[i].rest as Transform3D)
+		var f := _thrown[i]
+		var at: Vector3 = rest.origin + f.v * t + Vector3.DOWN * 8.0 * t * t
+		if at.y < _street + 0.1: # one flat bounce
+			at.y = _street + 0.1 + minf((_street + 0.1 - at.y) * 0.22, 0.7)
+		_nodes[i].transform = back * Transform3D((Basis(f.axis, f.rate * t) * rest.basis).scaled(Vector3.ONE * size), at)
 
 
 func show_at(t: float) -> void:

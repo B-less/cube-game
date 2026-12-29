@@ -118,6 +118,7 @@ func _go() -> void:
 	await _fold("robot")
 	await _shop()
 	await _characters()
+	await _bits()
 	await _fingers()
 	await _docks()
 	await _crossings()
@@ -239,6 +240,85 @@ func _characters() -> void:
 	g.menu.visible = false
 	g.menu.on_title = false
 	g.parts.fit("runner_comet")
+	await _wait(3)
+
+
+## Crashes, parked cars, and what the bits are good for.
+func _bits() -> void:
+	g.parts.carried = 0
+	g.parts.bank = 0
+	g.pick("car")
+	var i := 0 # a parked car with a free street before it
+	var t: Transform3D
+	for k in g.world.map.parked.size():
+		t = g.world.map.parked[k]
+		if t.origin.length() < 200.0 and absf(t.basis.z.z) > 0.9:
+			i = k
+			break
+	t = g.world.map.parked[i]
+	var cells := func() -> int: return g.world.map.walls_near(t.origin).count(g.world.map.parked_boxes[i])
+	g.adopt("car", t.origin + Vector3(0, 0.57, -16), Basis.IDENTITY, Vector3(0, 0, 18), 1.0, false, "test")
+	await _until(func() -> bool: return g.me == g.Me.DRIVE, 60)
+	g.body.vel = Vector3(0, 0, 18)
+	_check("a parked car bursts into bits", await _until(func() -> bool: return g.world.map.smashed.has(i), 160) and g.bits.all.size() == 12 and cells.call() == 0)
+	_check("and the player drives on", g.me == g.Me.DRIVE and g.body.vel.length() > 10.0, "%.0f m/s" % g.body.vel.length())
+	_check("the bits come to rest on the street", await _until(func() -> bool: return g.bits.all.all(func(b: Bits.Bit) -> bool: return b.rest or b.pull), 300) and g.bits.all.all(func(b: Bits.Bit) -> bool: return b.pos.is_finite() and b.pos.y < 3.0))
+	g.restart()
+	g.parts.carried = 0
+	g.bits.clear()
+	g.bits.burst(g.pos + Vector3.UP, Vector3.ZERO, 10, 25)
+	_check("bits fly to the player and are counted", await _until(func() -> bool:
+		if not g.bits.all.is_empty() and g.bits.all[0].rest: # go and get the ones that rolled away
+			g.pos = Vector3(g.bits.all[0].pos.x, 0, g.bits.all[0].pos.z)
+		return g.parts.carried == 25, 600), str(g.parts.carried))
+	g.parts.carried = 41
+	g.bits.clear()
+	# into a big wall at speed
+	var wall: AABB
+	for w: AABB in g.world.map.big:
+		if w.position.length() < 260.0 and w.size.x > 14.0 and g.world.map.walls_near(Vector3(w.get_center().x, 0, w.position.z - 6.0)).filter(func(o: AABB) -> bool: return o.has_point(Vector3(w.get_center().x, 1.0, w.position.z - 6.0))).is_empty():
+			wall = w
+			break
+	for speed: float in [8.0, 27.0]:
+		g.restart()
+		g.adopt("car", Vector3(wall.get_center().x, 0.57, wall.position.z - 12.0), Basis.IDENTITY, Vector3(0, 0, speed), 1.0, false, "test")
+		await _until(func() -> bool: return g.me == g.Me.DRIVE, 60)
+		g.body.pos = Vector3(wall.get_center().x, 0.57, wall.position.z - 7.0)
+		g.body.vel = Vector3(0, 0, speed)
+		var hit := await _until(func() -> bool: return g.wrecked, 80)
+		_check("a %d km/h hit %s" % [speed * 3.6, "wrecks it" if speed > 20.0 else "only scrapes"], hit == (speed > 20.0))
+	_check("half of what was carried spills", g.parts.carried == 21 and g.bits.all.reduce(func(sum: int, b: Bits.Bit) -> int: return sum + b.worth, 0) == 26, "%d kept" % g.parts.carried)
+	_check("the player rolls clear", g.me == g.Me.FOOT and g.car.visible and not g.car._whole.visible)
+	_check("and the cube comes back", await _until(func() -> bool: return g.it == g.It.POCKET and not g.car.visible, 700))
+	await _until(func() -> bool: return g.pos.y < 0.2, 300)
+	_check("nobody is left inside the wall", not wall.has_point(g.pos + Vector3.UP * 0.5))
+	g._throw(0.3, 0.0)
+	_check("and can be thrown whole again", await _until(func() -> bool: return g.car.formed >= 1.0, 500) and g.car._whole.visible)
+	g.restart()
+	g.bits.clear()
+	g.parts.carried = 70
+	await _at(WorldMap.Downtown.COUNTER, 0.0)
+	_check("Cube Works keeps them safe", g.parts.carried == 0 and g.parts.bank == 70)
+	_tap(g.hud._shop())
+	await _wait(3)
+	g.shop._open_slot("paint")
+	var tap := func(id: String) -> void: (g.shop._list.get_node(id) as Button).pressed.emit()
+	tap.call("paint_violet")
+	tap.call("paint_violet")
+	_check("too dear is not sold", not g.parts.has("paint_violet") and g.parts.bank == 70)
+	tap.call("paint_ice")
+	_check("one tap only asks", not g.parts.has("paint_ice"))
+	tap.call("paint_ice")
+	_check("the second tap buys and fits it", g.parts.fitted("paint") == "paint_ice" and g.parts.bank == 10 and g.parts.score().y == 19)
+	var again := Parts.new()
+	again.save_path = save_path
+	again.load_file()
+	_check("bits and what they bought are remembered", again.bank == 10 and again.has("paint_ice"))
+	g.shop.close()
+	g.world.map.smashed[i] = 100.0
+	g.world.focus = Vector3(0, 0, 400)
+	g.world._park_again(0.1)
+	_check("a new car parks there later", not g.world.map.smashed.has(i) and cells.call() == 1)
 	await _wait(3)
 
 

@@ -28,6 +28,8 @@ var road_rects: Array[Rect2] = []
 var landmarks: Array[Dictionary] = []
 var big: Array[AABB] = [] # seen from far away
 var parked: Array[Transform3D] = []
+var parked_boxes: Array[AABB] = [] # the same cars, as walls
+var smashed := {} # number of a parked car -> seconds since it was smashed
 var signs := {} # Vector2i -> lettering in that chunk
 var props := {} # Vector2i -> {"model|neon": transforms}, from assets/city/city_kit.glb
 var crowns := {} # material -> bands of light on tall roofs, seen from far away
@@ -172,6 +174,19 @@ func _chunk(x: float, z: float) -> Dictionary:
 
 func _solid(b: AABB) -> void:
 	_over_cells(Rect2(b.position.x, b.position.z, b.size.x, b.size.z), 7.0, _solids, b, true)
+
+
+## Take a parked car out of the street, or put it back.
+func smash(i: int, gone := true) -> void:
+	if gone == smashed.has(i):
+		return
+	if gone:
+		smashed[i] = 0.0
+		for key: Vector2i in _solids:
+			(_solids[key] as Array).erase(parked_boxes[i])
+	else:
+		smashed.erase(i)
+		_solid(parked_boxes[i])
 
 
 ## A box standing on `base` (its lowest point), turned by `turn`.
@@ -599,7 +614,8 @@ func _park(p: Vector2, yaw: float) -> void:
 	var y := terrain(p.x, p.y)
 	parked.append(Transform3D(Basis(Vector3.UP, yaw + (PI if _rng.randf() < 0.5 else 0.0)), Vector3(p.x, y, p.y)))
 	var half := Vector3(1.0, 0, 2.25) if absf(sin(yaw)) < 0.5 else Vector3(2.25, 0, 1.0)
-	_solid(AABB(Vector3(p.x, y, p.y) - half, half * 2.0 + Vector3.UP * 1.25))
+	parked_boxes.append(AABB(Vector3(p.x, y, p.y) - half, half * 2.0 + Vector3.UP * 1.25))
+	_solid(parked_boxes.back())
 
 
 # ================================================================ the port

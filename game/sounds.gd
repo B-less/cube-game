@@ -22,7 +22,9 @@ func _ready() -> void:
 	_clips["catch"] = _make(0.2, func(t: float, n: float) -> float: return sin(TAU * 880.0 * t) * 0.35 * exp(-t * 18.0) + n * 0.3 * exp(-t * 50.0))
 	_clips["step"] = _make(0.07, func(t: float, n: float) -> float: return n * 0.28 * exp(-t * 55.0))
 	_clips["found"] = _make(0.9, func(t: float, _n: float) -> float: return (sin(TAU * 523.0 * t) + sin(TAU * 659.0 * maxf(0.0, t - 0.1)) + sin(TAU * 784.0 * maxf(0.0, t - 0.2))) * 0.16 * exp(-t * 3.5))
-	for i in 8:
+	_clips["bit"] = _make(0.32, func(t: float, _n: float) -> float: return (sin(TAU * 1046.0 * t) * 0.34 + sin(TAU * 2093.0 * t) * 0.16 + sin(TAU * 3150.0 * t) * 0.06) * exp(-t * 13.0))
+	_clips["crash"] = _make(1.0, func(t: float, n: float) -> float: return n * 0.9 * exp(-t * 6.0) + sin(TAU * (60.0 - 25.0 * t) * t) * 0.8 * exp(-t * 6.0) + sin(TAU * 1730.0 * t) * sin(TAU * 11.0 * t) * 0.12 * exp(-t * 4.0))
+	for i in 12:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_pool.append(p)

@@ -35,6 +35,7 @@ var spin := Vector3.ZERO
 var steer := 0.0
 var grounded := 0
 var tumbling := false
+var hit_hard := 0.0 # the hardest knock against a wall in the last step, m/s
 var travel := PackedFloat32Array([0, 0, 0, 0])
 
 
@@ -79,6 +80,7 @@ func throw_from(from: Vector3, yaw: float, power: float, runner: Vector3) -> voi
 
 
 func step(dt: float, input: Dictionary) -> void:
+	hit_hard = 0.0
 	# A slow phone takes more of the same small steps, never bigger ones. With big
 	# steps a car thrown off the Core moved so far at once that it missed the road.
 	var n := maxi(2, ceili(dt * 120.0 - 0.01))
@@ -224,6 +226,7 @@ func _walls() -> void:
 			var v := vel + spin.cross(arm)
 			var hit := v.dot(n)
 			if hit < 0.0:
+				hit_hard = maxf(hit_hard, -hit)
 				_kick(arm, n * (-hit * 1.18 / _give(arm, n)))
 
 

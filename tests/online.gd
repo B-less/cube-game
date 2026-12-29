@@ -181,6 +181,7 @@ func _go() -> void:
 	# Joint crossings and the Core use real throws on the same delayed line.
 	await _signs()
 	await _chat()
+	await _bits()
 	# The passenger's position makes a round trip. Simulate a third of
 	# a second each way, on top of the renderer's interpolation delay.
 	for net: Net in [a.online.net, b.online.net]:
@@ -191,7 +192,9 @@ func _go() -> void:
 	await _core_group()
 
 	# bad moments
-	b.online.net._quiet = 100.0 # as if the signal went away without a word
+	await _until(func() -> bool: # as if the signal went away without a word
+		b.online.net._quiet = 100.0
+		return b.online.net.state == Net.State.AGAIN, 3.0)
 	_check("a dropped line is noticed", await _until(func() -> bool: return b.online.net.state == Net.State.AGAIN, 6.0))
 	_check("and the same seat comes back", await _until(func() -> bool: return b.online.net.is_in() and b.online.net.id == 1 and a.online.friends.has(1) and b.online.friends.has(0), 10.0))
 	fb = a.online.friends[1]
@@ -209,7 +212,7 @@ func _go() -> void:
 	await _sleep(0.6)
 	_check("nonsense from a friend does no harm", a.me == 0 and a.pos.is_finite() and fb.pos.is_finite() and a.world.map.friend_bridges.is_empty())
 	b.online.leave()
-	_check("leaving is seen", await _until(func() -> bool: return a.online.friends.is_empty(), 4.0))
+	_check("leaving is seen at once", await _until(func() -> bool: return a.online.friends.is_empty(), 2.0))
 	_check("last player has no co-op UI", not a.hud.signs_visible and not a.online.together.pairs[0].marker.visible and a.online.together.throws.is_empty())
 	a.online.leave()
 	for g: Node in [a, b]:
@@ -354,6 +357,68 @@ func _chat() -> void:
 	b.menu.resume()
 	b.chat.close()
 	_check("the controls always come back", b.hud.visible and not b.chat.is_open and not paused)
+
+
+## Bits are counted once in the whole room, also when two grab at the same time.
+func _bits() -> void:
+	var total := func() -> int: return a.parts.carried + b.parts.carried + a.parts.bank + b.parts.bank
+	for g: Node in [a, b]:
+		g.restart()
+		g.bits.clear()
+		g.parts.carried = 0
+		g.parts.bank = 0
+	var spot := Vector3(0, 0, -150)
+	_put(a, spot + Vector3(1.2, 0, 0))
+	_put(b, spot - Vector3(1.2, 0, 0))
+	await _sleep(1.0)
+	a.bits.burst(spot + Vector3.UP, Vector3.ZERO, 30, 90)
+	_check("a friend sees the same bits", await _until(func() -> bool: return b.bits.all.size() > 0, 2.0))
+	await _until(func() -> bool: return a.bits.all.is_empty() and b.bits.all.is_empty(), 12.0)
+	await _until(func() -> bool: return b.bits.asked.is_empty(), 4.0)
+	for g: Node in [a, b]: # sweep up what rolled away
+		_put(g, spot)
+	await _sleep(1.0)
+	var lost: int = a.bits.all.reduce(func(sum: int, x: Bits.Bit) -> int: return sum + x.worth, 0)
+	_check("two grab together, every bit is counted once", total.call() + lost == 90 and a.parts.carried > 0 and b.parts.carried > 0, "%d and %d, %d left" % [a.parts.carried, b.parts.carried, lost])
+	for g: Node in [a, b]:
+		g.bits.clear()
+	# a crash is seen by the friend, and what spills can be taken
+	_put(a, Vector3(0, 0, -170))
+	_put(b, Vector3(0, 0, -150))
+	a.parts.carried = 40
+	b.parts.carried = 0
+	a.adopt("car", Vector3(0, 0.57, -170), Basis.IDENTITY, Vector3.ZERO, 1.0, false, "")
+	await _until(func() -> bool: return a.me == a.Me.DRIVE, 3.0)
+	await _sleep(0.8)
+	a._crash(Vector3(0, 0, 12))
+	var f: Friend = b.online.friends[0]
+	_check("a friend sees the crash", await _until(func() -> bool: return f._wreck_t >= 0.0 and f.car.visible, 3.0))
+	_check("half of it lies in the street", a.parts.carried == 20)
+	_put(a, Vector3(0, 0, -240))
+	_check("and the friend can take it", await _until(func() -> bool:
+		if not b.bits.all.is_empty():
+			b.pos = b.bits.all[0].pos * Vector3(1, 0, 1)
+		return b.parts.carried >= 20, 12.0), "%d taken" % b.parts.carried)
+	# parked cars
+	var i := 5
+	a.world.map.smash(i, false)
+	b.world.map.smash(i, false)
+	var t: Transform3D = a.world.map.parked[i]
+	a.break_parked(i, Vector3(0, 0, 9))
+	a.bits.burst(t.origin + Vector3.UP * 0.6, Vector3(0, 0, 6), 12, 12, {"car": i})
+	_check("a smashed car is gone for both", await _until(func() -> bool: return b.world.map.smashed.has(i), 3.0))
+	# cheating and nonsense
+	await _sleep(1.0)
+	var before: int = a.bits.all.size()
+	var have: int = a.parts.carried
+	for m: Dictionary in [{"t": "burst"}, {"t": "burst", "k": "0:1:1", "p": [0.0, 0.0, 0.0], "v": [0.0, 0.0, 0.0], "n": 5, "c": 5, "s": 5}, {"t": "burst", "k": "1:9:9", "p": [1e20, 0, 0], "v": [0, 0, 0], "n": 5, "c": 5, "s": 5},
+			{"t": "burst", "k": "1:9:9", "p": [0, 0, 0], "v": [0, 0, 0], "n": 5000, "c": 5, "s": 5}, {"t": "want", "k": 4, "i": "x"}, {"t": "want", "k": "0:1:1", "i": [1e9, -4, null]}, {"t": "got", "k": "0:1:1", "w": 0, "i": [0, 1, 2]}]:
+		b.online.net.tell(m)
+	await _sleep(0.8)
+	_check("false messages give nothing", a.bits.all.size() == before and a.parts.carried == have and a.pos.is_finite())
+	for g: Node in [a, b]:
+		g.bits.clear()
+		g.restart()
 
 
 func _core_group() -> void:

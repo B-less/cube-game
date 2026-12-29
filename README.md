@@ -20,4 +20,4 @@ Claude and GPT both work here. The rules, code map and tasks are in [AGENTS.md](
 - City layout, forming animation and game design: GPT. Everything else: Claude.
 
 ## Play with friends
-Choose **Play with friends**, then **Make a room**, and give your friends the four letters. Up to four can play. Nobody needs an account. Type a nickname if you want one. Press **Chat** to write to the room (T on a keyboard), and mute anyone from the same box. Nothing is saved. Press the big button to catch a friend's cube or to ride along (C on a keyboard).
+Choose **Play with friends**, then **Make a room**, and give your friends the four letters. Up to four can play. Hit a parked car at speed and it bursts into bits; hit a wall too fast and so does your own car, with half the bits you carry. Take them to Cube Works to keep and spend them. Nobody needs an account. Type a nickname if you want one. Press **Chat** to write to the room (T on a keyboard), and mute anyone from the same box. Nothing is saved. Press the big button to catch a friend's cube or to ride along (C on a keyboard).

@@ -48,6 +48,9 @@ var _delay := 0.16
 var _me_t := 0.0
 var _it_t := 0.0
 var _now := 0.0
+var _wreck_t := -1.0 # seconds since their crash
+var _wreck_v := Vector3.ZERO
+var _wreck_wait := 0.0
 
 
 func _init(p_id := 0) -> void:
@@ -182,7 +185,31 @@ func unlay() -> void:
 	_unlay = true
 
 
+## They crashed. It is shown once the picture, which runs a little late, gets there.
+func wreck(v: Vector3) -> void:
+	_wreck_v = v
+	_wreck_wait = 1.2
+
+
+func _wreck_step(dt: float) -> void:
+	if _wreck_wait > 0.0:
+		_wreck_wait -= dt
+		if it == IT.FOLD and kind != "bridge":
+			_wreck_wait = 0.0
+			_wreck_t = 0.0
+			car.burst(_wreck_v, car.position.y)
+	if _wreck_t >= 0.0:
+		_wreck_t += dt
+		if it != IT.FOLD and it != IT.POCKET or _wreck_t > Vehicle.WRECK or kind == "bridge":
+			_wreck_t = -1.0
+			if kind != "bridge" and formed <= 0.0:
+				car.show_at(0.0)
+		else:
+			car.wreck_at(_wreck_t)
+
+
 func _use(k: String) -> void:
+	_wreck_t = -1.0
 	kind = k
 	_cube_mat.albedo_color = Hud.COLORS[k]
 	_cube_mat.emission = Hud.COLORS[k]
@@ -255,6 +282,7 @@ func advance(dt: float, eye: Vector3, host_car: Vehicle, host_kind: String) -> v
 			car.pose({"pos": base, "basis": rot, "velocity": vel, "steer": lerpf(a.steer, b.steer, k), "travel": travel, "walk": s.walk if b.walk < a.walk else lerpf(a.walk, b.walk, k), "wheels_on_ground": grounded}, dt)
 		else:
 			car.show_at(0.0)
+	_wreck_step(dt)
 	_body(s, host_car, host_kind, dt)
 	_hand_cube(dt)
 	_name.position = (pos + Vector3.UP * (8.6 if kind == "robot" else 2.0) if me == 2 else runner.position + Vector3.UP * 2.25)

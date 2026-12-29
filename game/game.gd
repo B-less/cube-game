@@ -10,6 +10,7 @@ const RUN := 8.2
 var parts := Parts.new()
 var shop := Shop.new()
 var chat := Chat.new()
+var bits := Bits.new()
 var menu := Menu.new()
 var title := false # the start screen is up
 var crossings := preload("res://game/crossings/crossings.gd").new()
@@ -53,6 +54,11 @@ var time := 0.0
 var slow := 1.0
 var hop := false # the robot should jump
 var stomp := 0.0
+var wrecked := false # it is coming home in pieces
+var crash_t := 0.0 # slow motion left after a crash
+var _junk := Vehicle.new("car") # the pieces of a parked car
+var _junk_t := 9.0
+var _unsaved := 0.0 # seconds since bits were picked up
 # camera
 var cam_yaw := 0.0
 var cam_pitch := 0.2
@@ -87,6 +93,11 @@ func _ready() -> void:
 		garage[id] = [v, b]
 	car = garage["car"][0]
 	body = garage["car"][1]
+	add_child(_junk)
+	_junk.own_paint()
+	add_child(bits)
+	bits.setup(self)
+	bits.collected.connect(_got_bits)
 	add_child(bridge)
 	add_child(runner)
 	add_child(sounds)
@@ -139,6 +150,7 @@ func _make_menus() -> void:
 		hud.visible = false
 		hud.clear_input())
 	hud.shop_pressed.connect(_open_shop)
+	shop.bought.connect(func() -> void: sounds.play("lock", -3.0, 1.3))
 	shop.closed.connect(func() -> void:
 		for id: String in garage:
 			(garage[id][0] as Vehicle).show_at(0.0)
@@ -288,6 +300,9 @@ func _title_view(dt: float) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED and _unsaved > 0.0: # the phone may never come back to us
+		_unsaved = 0.0
+		parts.save()
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST: # the phone's back button
 		if chat.is_open:
 			chat.close()
@@ -305,6 +320,8 @@ func _notification(what: int) -> void:
 func restart() -> void:
 	online.ride = -1
 	gift = ""
+	wrecked = false
+	crash_t = 0.0
 	docks.reset()
 	crossings.reset()
 	hud.clear_input()
@@ -557,7 +574,10 @@ func _process(real: float) -> void:
 		return
 	_keys(real)
 	var want := 1.0
-	if hud.aiming:
+	crash_t = maxf(0.0, crash_t - real)
+	if crash_t > 0.0:
+		want = 0.22
+	elif hud.aiming:
 		want = 0.45
 	elif it == It.AIR and it_t > 0.2 and it_t < 0.62 and kind in ["car", "bike"]:
 		want = 0.40
@@ -568,8 +588,11 @@ func _process(real: float) -> void:
 	it_t += dt
 	world.core.update(self, dt)
 	_move_me(dt)
+	_smash_cars(dt)
 	_move_it(dt)
 	_place_runner(dt)
+	bits.frame(dt, real)
+	_bits_step(dt, real)
 	_draw_cube(dt)
 	_draw_aim()
 	_camera(real)
@@ -578,6 +601,9 @@ func _process(real: float) -> void:
 	docks.update(self, real)
 	hud.at_shop = me == Me.FOOT and it == It.POCKET and pos.distance_to(WorldMap.Downtown.COUNTER) < 3.4
 	hud.new_parts = parts.fresh.size()
+	if hud.at_shop and parts.carried > 0:
+		hud.say("%d bits are safe" % parts.put_away(), "Spend them at Cube Works", 2.6)
+		sounds.play("found", -6.0)
 	crossings.update(self, real)
 	online.together.update()
 	hud.chat_ready = chat.ready_to_use()
@@ -812,8 +838,12 @@ func _move_it(dt: float) -> void:
 		_stomp()
 	if it == It.DRIVE and kind == "glider" and (body.crashed or not body.flying) and me_t > 0.6:
 		if body.crashed:
-			hud.say("Too close", "It folded itself")
-		fold()
+			_crash(body.vel)
+		else:
+			fold()
+		return
+	if it == It.DRIVE and kind in ["car", "bike"] and body.hit_hard > (19.0 if kind == "car" else 16.0):
+		_crash(body.vel)
 		return
 	if it == It.DRIVE and kind != "robot" and fall < -7.0 and body.vel.y > fall + 5.0:
 		sounds.play("land", -2.0)
@@ -892,7 +922,109 @@ func _doors(dt: float) -> void:
 			shake = maxf(shake, 0.16)
 
 
+## Too fast into a wall: what it was built from flies apart, and the player rolls clear.
+func _crash(v: Vector3) -> void:
+	var spill := parts.carried / 2
+	parts.carried -= spill
+	_unsaved = maxf(_unsaved, 0.01)
+	var street: float = maxf(world.map.floor_at(body.pos.x, body.pos.z, body.pos.y + 0.3), WorldMap.SEA)
+	car.burst(v, street)
+	car.wreck_at(0.001)
+	fold_from = car.transform
+	fold_vel = Vector3.ZERO
+	wrecked = true
+	car.formed = 0.0
+	it = It.FOLD
+	it_t = 0.0
+	me = Me.FOOT
+	me_t = 0.0
+	pos = body.pos + Vector3.UP * 0.5
+	vel = _flat(v) * minf(Vector2(v.x, v.z).length() * 0.5, 5.0) + Vector3.UP * 6.5
+	flip = 0.001
+	bits.burst(body.pos, v * 0.6, 6 + mini(spill, Bits.MOST - 6), 6 + spill, {"wreck": 1})
+	crash_t = 0.55
+	shake = 0.9
+	punch = 1.0
+	_spark(body.pos, 1.0)
+	_spark(body.pos + Vector3.UP * 0.6, 0.6)
+	sounds.play("crash", 2.0)
+	sounds.play("burst", -2.0)
+	Input.vibrate_handheld(90)
+	hud.say("Crash!", "%d bits spilled. Grab them!" % spill if spill > 0 else "Throw again when the cube is back", 1.8)
+
+
+## Parked cars do not stop anyone who is quick enough, or big enough.
+func _smash_cars(dt: float) -> void:
+	if me != Me.DRIVE or it != It.DRIVE:
+		return
+	var big := kind == "robot"
+	if body.vel.length() < (1.2 if big else 9.0):
+		return
+	# a little before the bumpers touch, or the wall of the parked car would stop us first
+	var next: Vector3 = body.pos + body.vel * dt * 1.5 + (Vector3.UP * 0.5 if big else Vector3.DOWN * 0.3)
+	var wide: float = RobotPhysics.GIRTH + 0.4 if big else 1.4 if kind == "glider" else body.reach + 0.25
+	var touch: Array[Vector3] = [next]
+	if body is CarPhysics:
+		for b: Vector3 in body.bumpers:
+			touch.append(next + body.rot * b)
+	for i in world.map.parked.size():
+		var t := world.map.parked[i]
+		if absf(t.origin.x - next.x) > 6.0 or absf(t.origin.z - next.z) > 6.0 or world.map.smashed.has(i):
+			continue
+		if (t.origin - body.pos).dot(body.vel) < 0.0 and not big or not touch.any(func(p: Vector3) -> bool: return world.map.parked_boxes[i].grow(wide).has_point(p)):
+			continue
+		var v: Vector3 = body.vel * 0.7
+		break_parked(i, v)
+		bits.burst(t.origin + Vector3.UP * 0.6, v * 0.7, 12, 12, {"car": i})
+		sounds.play("crash", -2.0, randf_range(0.95, 1.1))
+		if not big:
+			body.vel *= 0.88
+		shake = maxf(shake, 0.55)
+		Input.vibrate_handheld(45)
+
+
+## Shows a parked car flying apart. Also called when a friend did it.
+func break_parked(i: int, v: Vector3) -> void:
+	var t: Transform3D = world.map.parked[i]
+	world.smash(i)
+	_junk.transform = t
+	_junk._paint[0].albedo_color = (look.mats["car%d" % (absi(int(t.origin.x * 7.0 + t.origin.z)) % 3)] as StandardMaterial3D).albedo_color
+	_junk.burst(v, t.origin.y)
+	_junk_t = 0.0
+	_spark(t.origin + Vector3.UP * 0.7, 0.9)
+
+
+func _got_bits(worth: int) -> void:
+	if parts.carried + parts.bank == 0:
+		hud.say("Bits!", "Take them to Cube Works to keep them safe", 3.6)
+	parts.carried += worth
+	hud.bits_pop = 1.0
+	_unsaved = maxf(_unsaved, 0.01)
+
+
+func _bits_step(dt: float, real: float) -> void:
+	hud.bits = parts.carried
+	hud.bits_safe = parts.bank
+	if _junk_t < Vehicle.WRECK:
+		_junk_t += dt
+		_junk.wreck_at(_junk_t)
+	if _unsaved > 0.0: # write now and then, not for every single one
+		_unsaved += real
+		if _unsaved > 4.0:
+			_unsaved = 0.0
+			parts.save()
+
+
 func _fold_up(dt: float) -> void:
+	if wrecked:
+		car.wreck_at(it_t)
+		if it_t >= Vehicle.WRECK:
+			wrecked = false
+			it = It.POCKET
+			car.show_at(0.0)
+			sounds.play("catch", -4.0)
+			_spark(runner.hand(), 0.3)
+		return
 	var k := minf(1.0, it_t / 1.05)
 	fold_from.origin += fold_vel * dt
 	fold_vel *= exp(-2.6 * dt)

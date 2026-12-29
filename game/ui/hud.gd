@@ -60,6 +60,9 @@ var dock_hint := ""
 var dock_target := Vector3.ZERO
 
 var zoom := 1.0
+var bits := 0
+var bits_safe := 0
+var bits_pop := 0.0 # jumps to 1 when some are picked up
 
 var _fingers := {} # touch index: {job, from, at}. Jobs: stick, pad, look, button
 var _said := ""
@@ -91,6 +94,7 @@ func _process(dt: float) -> void:
 	size = get_viewport_rect().size
 	_unit = clampf(size.y / 720.0, 0.6, 1.6)
 	_say_t = maxf(0.0, _say_t - dt)
+	bits_pop = maxf(0.0, bits_pop - dt * 4.0)
 	queue_redraw()
 
 
@@ -285,6 +289,14 @@ func _draw() -> void:
 			_button(_sign(i), SIGNS[i], false, 22)
 	if chat_ready:
 		_button(_chat(), "Chat", false, 22)
+	if bits > 0 or bits_safe > 0:
+		var px := 34.0 + 10.0 * bits_pop
+		var wide := FONT.get_string_size(str(bits), HORIZONTAL_ALIGNMENT_LEFT, -1, int(px * u)).x
+		var at_ := Vector2(size.x - 34 * u - wide, 104 * u)
+		_text(at_, str(bits), px, LIME)
+		var s := (15.0 + 5.0 * bits_pop) * u
+		draw_rect(Rect2(at_ + Vector2(-s - 10 * u, -s * 0.5 - 12 * u), Vector2(s, s)), LIME)
+		_text(Vector2(size.x - 234 * u, 128 * u), "%d safe" % bits_safe, 18, Color(INK, 0.7), HORIZONTAL_ALIGNMENT_RIGHT, 200 * u)
 	# joystick
 	var home := Vector2(150 * u, size.y - 130 * u)
 	for f: Dictionary in _fingers.values():

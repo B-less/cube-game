@@ -18,6 +18,7 @@ var _done: Array = []
 var _lock := Mutex.new()
 var _plants := {}
 var _parked: Mesh
+var _cars := {} # number in map.parked -> its node, while its chunk is shown
 var _models := {} # the pieces of the city kit, by name
 var _kits := {} # the same pieces in a district's colour
 var _sea: MeshInstance3D
@@ -52,11 +53,29 @@ func refresh() -> void:
 	_live.clear()
 
 
+## A parked car is gone, on this phone.
+func smash(i: int) -> void:
+	map.smash(i)
+	if _cars.has(i) and is_instance_valid(_cars[i]):
+		_cars[i].visible = false
+
+
+## New cars park in the empty places, but never while somebody is looking.
+func _park_again(dt: float) -> void:
+	for i: int in map.smashed.keys():
+		map.smashed[i] += dt
+		if map.smashed[i] > 90.0 and focus.distance_to(map.parked[i].origin) > 70.0:
+			map.smash(i, false)
+			if _cars.has(i) and is_instance_valid(_cars[i]):
+				_cars[i].visible = true
+
+
 func loading() -> bool:
 	return _live.size() < 9 or not _busy.is_empty()
 
 
 func _process(_dt: float) -> void:
+	_park_again(_dt)
 	if look == null:
 		return
 	_sea.position = Vector3(snappedf(focus.x, 32.0), WorldMap.SEA, snappedf(focus.z, 32.0))
@@ -317,10 +336,14 @@ func _show(key: Vector2i, surfaces: Dictionary, shade: Image) -> Node3D:
 		text.rotation.y = t.yaw
 		text.visibility_range_end = t.far * (0.6 if look.quality == 0 else 1.0)
 		root.add_child(text)
-	var cars := map.parked.filter(func(t: Transform3D) -> bool: return map.chunk_at(t.origin.x, t.origin.z) == key)
-	for t: Transform3D in cars:
+	for number in map.parked.size():
+		var t := map.parked[number]
+		if map.chunk_at(t.origin.x, t.origin.z) != key:
+			continue
 		var mi := MeshInstance3D.new()
 		mi.mesh = _parked
+		mi.visible = not map.smashed.has(number)
+		_cars[number] = mi
 		mi.transform = t
 		for i in _parked.get_surface_count():
 			if _parked.surface_get_material(i).resource_name == "paint":

@@ -161,6 +161,15 @@ export class Room extends DurableObject {
 		}
 		// "hi", "in", "out" and "no" may only come from the server itself
 		if (!m || typeof m !== "object" || Array.isArray(m) || typeof m.t !== "string" || ["hi", "in", "out", "no"].includes(m.t)) return this.leave(ws, "bad");
+		if (m.t === "bye") {
+			this.leave(ws);
+			try {
+				ws.close(1000, "bye");
+			} catch {
+				// already closed
+			}
+			return;
+		}
 		const to = Number.isInteger(m.to) ? m.to : -1;
 		m.from = p.id;
 		this.tell(ws, JSON.stringify(m), to);

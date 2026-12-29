@@ -1,9 +1,10 @@
 class_name Shop
 extends Control
 ## Inside Cube Works: pick a slot, pick a part, and see it on the car at once.
-## Nothing is paid for. Parts are won in the city, and this is where they are fitted.
+## Most parts are won in the city. Some cost bits, which crashes leave in the street.
 
 signal closed
+signal bought
 
 const HINTS := {"runner": "Who you play as. Friends see it too", "paint": "Paints everything you throw", "wheels": "For the car", "wing": "For the car",
 	"glow": "Light under the car", "engine": "The turbo speeds up faster",
@@ -15,6 +16,7 @@ var _tabs := {}
 var _list := VBoxContainer.new()
 var _hint: Label
 var _count: Label
+var _sure := "" # tapped once: the next tap buys it
 
 
 func setup(p_parts: Parts) -> void:
@@ -39,6 +41,7 @@ func setup(p_parts: Parts) -> void:
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(title)
 	_count = GameSkin.label("", 22, GameSkin.LIME)
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	head.add_child(_count)
 	var row := GridContainer.new()
 	row.columns = 5
@@ -81,6 +84,7 @@ func close() -> void:
 
 func _open_slot(id: String) -> void:
 	slot = id
+	_sure = ""
 	for t: String in _tabs:
 		(_tabs[t] as Button).set_pressed_no_signal(t == id)
 		var new := parts.fresh.keys().any(func(p: String) -> bool: return Parts.CATALOG[p].slot == t and t != id)
@@ -94,7 +98,7 @@ func _open_slot(id: String) -> void:
 
 
 func _fill() -> void:
-	_count.text = "%d of %d won" % [parts.score().x, parts.score().y]
+	_count.text = "%d bits\n%d of %d won" % [parts.bank, parts.score().x, parts.score().y]
 	for old in _list.get_children():
 		_list.remove_child(old)
 		old.queue_free()
@@ -107,7 +111,7 @@ func _fill() -> void:
 		b.name = id
 		b.toggle_mode = true
 		b.set_pressed_no_signal(on)
-		b.disabled = not parts.has(id)
+		b.disabled = not parts.has(id) and not part.has("price")
 		b.pressed.connect(_choose.bind(id))
 		_list.add_child(b)
 		var row := HBoxContainer.new()
@@ -131,11 +135,21 @@ func _fill() -> void:
 		name_.size_flags_vertical = SIZE_SHRINK_CENTER
 		row.add_child(name_)
 		var state := ("Playing" if slot == "runner" else "Fitted") if on else "New" if parts.fresh.has(id) else "" if parts.has(id) else parts.how(id)
-		var note := GameSkin.label(state, 21, GameSkin.LIME if on or parts.fresh.has(id) else Color(GameSkin.INK, 0.65))
+		var ask: bool = part.has("price") and not parts.has(id)
+		if ask and _sure == id:
+			state = "Tap again to buy" if parts.bank >= part.price else "%d more bits" % (part.price - parts.bank)
+		var note := GameSkin.label(state, 21, GameSkin.LIME if on or parts.fresh.has(id) or (ask and parts.bank >= part.price) else Color(GameSkin.INK, 0.65))
 		note.size_flags_vertical = SIZE_SHRINK_CENTER
 		row.add_child(note)
 
 
 func _choose(id: String) -> void:
-	parts.fit(id)
+	if parts.has(id):
+		_sure = ""
+		parts.fit(id)
+	elif _sure == id and parts.buy(id):
+		_sure = ""
+		bought.emit()
+	else:
+		_sure = id
 	_fill()

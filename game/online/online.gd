@@ -9,6 +9,7 @@ extends Node
 ##   take {k}            "may I have the vehicle you threw?", to its owner
 ##   give {k, p, r, v, f, air}   the owner's yes. Without it nothing happens.
 ##   say {x}             a typed line, see game/ui/chat.gd
+##   burst, want, got    bits in the street, see game/bits.gd
 ##   sign {i}           index into Hud.SIGNS
 ##   chorus             a throw towards the centre of the Core deck
 ##   link, sky          crossing seen by a partner, never an instruction to grant a part
@@ -264,6 +265,9 @@ func _told(id: int, m: Dictionary) -> void:
 		"say":
 			if chat != null:
 				chat.hear(id, m)
+		"burst", "want", "got":
+			if g.bits.hear(id, m):
+				_broke(f, m)
 		"look":
 			f.wear(m.get("fit"))
 			f.nick = Friend.clean_name(m.get("n"))
@@ -283,6 +287,20 @@ func _told(id: int, m: Dictionary) -> void:
 			_give(id, str(m.get("k", "")))
 		"give":
 			_receive(id, m)
+
+
+## Something broke on a friend's phone. Their word is only taken for what is near them.
+func _broke(f: Friend, m: Dictionary) -> void:
+	var at: Vector3 = _vector(m.p)
+	var loud := -clampf(at.distance_to(g.cam.position) * 0.35, 0.0, 40.0)
+	if m.get("wreck") == 1.0:
+		f.wreck(_vector(m.v))
+		g.sounds.play("crash", loud)
+	var car: Variant = m.get("car")
+	if car is float and car >= 0 and car < g.world.map.parked.size() and floorf(car) == car and g.world.map.parked[int(car)].origin.distance_to(at) < 4.0:
+		if not g.world.map.smashed.has(int(car)):
+			g.break_parked(int(car), _vector(m.v))
+			g.sounds.play("crash", loud - 3.0)
 
 
 ## The owner decides: whoever really is first gets it, on every phone.

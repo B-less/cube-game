@@ -7,6 +7,7 @@ extends RefCounted
 ## player earns it. It is saved, shows up in Cube Works, and is fitted straight away.
 ##   slot:   where it goes. Only one part per slot is fitted.
 ##   how:    shown in the shop until it is won.
+##   price:  optional. Bought at Cube Works with bits, see game/bits.gd.
 ##   places: optional. Won by itself once this many places are found.
 ##   color / rim / light / push: what it changes. See `dress()` in vehicle.gd.
 ## A part with its own model shows that model itself: check `parts.fitted("wing") == "dock_wing"`.
@@ -25,10 +26,15 @@ const CATALOG := {
 	"paint_gold": {"slot": "paint", "name": "Kiln gold", "places": 5, "color": Color(0.72, 0.30, 0.02)},
 	"paint_pink": {"slot": "paint", "name": "Terrace pink", "places": 7, "color": Color(0.70, 0.04, 0.26)},
 	"paint_lime": {"slot": "paint", "name": "Core lime", "places": 10, "color": Color(0.32, 0.62, 0.02)},
+	"paint_ice": {"slot": "paint", "name": "Ice", "price": 60, "color": Color(0.42, 0.62, 0.80)},
+	"paint_sun": {"slot": "paint", "name": "Sun", "price": 60, "color": Color(0.95, 0.50, 0.02)},
+	"paint_violet": {"slot": "paint", "name": "Deep violet", "price": 90, "color": Color(0.16, 0.03, 0.42)},
 	"bloom": {"slot": "paint", "name": "Bloom", "how": "Cross at Terraces", "color": Color(1.0, 0.051, 0.262)},
 	"wheels_steel": {"slot": "wheels", "name": "Steel", "start": true},
 	"wheels_gold": {"slot": "wheels", "name": "Gold rims", "places": 2, "rim": Color(0.62, 0.36, 0.06), "light": Color(1.0, 0.45, 0.06)},
 	"wheels_light": {"slot": "wheels", "name": "Light rims", "places": 6, "rim": Color(0.05, 0.06, 0.08), "light": Color(0.05, 0.85, 1.0)},
+	"wheels_ember": {"slot": "wheels", "name": "Ember rims", "price": 120, "rim": Color(0.10, 0.03, 0.02), "light": Color(1.0, 0.18, 0.04)},
+	"wheels_pearl": {"slot": "wheels", "name": "Pearl rims", "price": 150, "rim": Color(0.75, 0.72, 0.68), "light": Color(0.85, 0.92, 1.0)},
 	"tide": {"slot": "wheels", "name": "Tide wheels", "how": "Cross at the port"},
 	"sky_rims": {"slot": "wheels", "name": "Sky rims", "how": "Jump together on Robot at Spire", "rim": Color(0.26, 0.06, 0.47), "light": Color(1.0, 0.18, 0.63)},
 	"wing_stock": {"slot": "wing", "name": "Street wing", "start": true},
@@ -36,6 +42,8 @@ const CATALOG := {
 	"glow_none": {"slot": "glow", "name": "No glow", "start": true},
 	"glow_violet": {"slot": "glow", "name": "Violet glow", "places": 4, "light": Color(0.45, 0.25, 1.0)},
 	"glow_lime": {"slot": "glow", "name": "Lime glow", "places": 9, "light": Color(0.55, 1.0, 0.08)},
+	"glow_ember": {"slot": "glow", "name": "Ember glow", "price": 90, "light": Color(1.0, 0.22, 0.05)},
+	"glow_ice": {"slot": "glow", "name": "Ice glow", "price": 90, "light": Color(0.15, 0.65, 1.0)},
 	"link_glow": {"slot": "glow", "name": "Link glow", "how": "Drive over a friend's bridge at Docks", "light": Color(0.04, 0.95, 0.68)},
 	"engine_stock": {"slot": "engine", "name": "Street engine", "start": true, "push": 1.0},
 	"engine_turbo": {"slot": "engine", "name": "Turbo", "places": 8, "push": 1.3},
@@ -56,6 +64,8 @@ var best := {} # quickest catch for each vehicle
 var fresh := {} # won but not looked at in the shop yet
 var settings := {"volume": 1.0, "look": 1.0, "chat": 1.0}
 var player := "" # the name friends see. Empty: they see the room colour, like "Coral"
+var carried := 0 # bits in the pocket: half of them spill in a crash
+var bank := 0 # bits kept safe at Cube Works
 var _fitted := {}
 
 
@@ -73,7 +83,7 @@ func has(id: String) -> bool:
 
 ## How many parts have been won, and how many there are to win.
 func score() -> Vector2i:
-	var all := CATALOG.keys().filter(func(id: String) -> bool: return not CATALOG[id].get("start", false))
+	var all := CATALOG.keys().filter(func(id: String) -> bool: return not CATALOG[id].get("start", false) and not CATALOG[id].has("price"))
 	return Vector2i(all.filter(has).size(), all.size())
 
 
@@ -109,6 +119,27 @@ func copy_fit(other: Dictionary) -> void:
 			_fitted[slot] = id
 
 
+## Pay with saved bits. Returns false if there are not enough.
+func buy(id: String) -> bool:
+	var price: int = CATALOG.get(id, {}).get("price", -1)
+	if price < 0 or owned.has(id) or bank < price:
+		return false
+	bank -= price
+	win(id)
+	fresh.erase(id) # they are looking at it right now
+	return true
+
+
+## At Cube Works: everything carried is safe from now on. Returns how much that was.
+func put_away() -> int:
+	var n := carried
+	if n > 0:
+		bank += n
+		carried = 0
+		save()
+	return n
+
+
 func fit(id: String) -> void:
 	if owned.has(id) and fitted(CATALOG[id].slot) != id:
 		_fitted[CATALOG[id].slot] = id
@@ -135,6 +166,8 @@ func how(id: String) -> String:
 	if part.has("places"):
 		var left: int = part.places - found.size()
 		return "Find %d more place%s" % [left, "" if left == 1 else "s"]
+	if part.has("price"):
+		return "%d bits" % part.price
 	return part.get("how", "")
 
 
@@ -151,6 +184,7 @@ func save() -> bool:
 	c.set_value("progress", "fresh", fresh.keys())
 	c.set_value("progress", "settings", settings)
 	c.set_value("progress", "player", player)
+	c.set_value("progress", "bits", [carried, bank])
 	# write next to it first, so a flat battery cannot destroy the old file
 	if c.save(save_path + ".new") == OK and DirAccess.rename_absolute(save_path + ".new", save_path) == OK:
 		return true
@@ -178,6 +212,10 @@ func load_file() -> void:
 	var times: Variant = c.get_value("progress", "best", {})
 	if times is Dictionary:
 		best = times
+	var bits: Variant = c.get_value("progress", "bits", [])
+	if bits is Array and bits.size() == 2 and bits[0] is int and bits[1] is int:
+		carried = clampi(bits[0], 0, 9999999)
+		bank = clampi(bits[1], 0, 9999999)
 	player = Friend.clean_name(c.get_value("progress", "player", ""))
 	var chosen: Variant = c.get_value("progress", "settings", {})
 	if chosen is Dictionary:
