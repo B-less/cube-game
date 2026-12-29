@@ -91,7 +91,7 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - [x] Speed on the owner's tablet: runs smoothly on Low.
 - [x] **Claude:** Cube Works as a working shop, one save file, start screen, pause and settings.
 - [x] **Claude:** online rooms for 4: see friends, catch their cubes, ride along, share bridges.
-- [x] **GPT:** crossings for two or more players, the Core event, and quick signs ("Throw it!", "Catch!"). Send them with `online.net.tell()` and check every value that comes in. No typed text and no names: that keeps players safe and keeps us clear of chat rules.
+- [x] **GPT:** crossings for two or more players, the Core event, and quick signs ("Throw it!", "Catch!"). Send them with `online.net.tell()` and check every value that comes in. (The owner has since chosen to add room chat and nicknames, see below.)
 - [ ] **Claude:** street traffic and people, music.
 
 ## Log
@@ -112,3 +112,4 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - GPT: added four one-tap signs, Docks Link and Spire Lift with shared parts, and Nia’s Core event for 2–4 players. Tap the map in a room to find them.
 - Claude: joined GPT's co-op work. Added two characters to choose in Cube Works or from the start screen: Relay, modelled by GPT, and Comet, made in Blender. Both use the old skeleton, so every animation works. A new character is one mesh with one material: fit it to `tools/rig.json`, save it with `tools/pack_character.py`, then add one line to `Runner.BODIES` and one to `Parts.CATALOG`. Friends see it through the `look` message.
 - Owner found that a car thrown off the Core could sink into the road. On a slow tablet each physics step was too big. Claude: the car and bike now always move in steps of 1/120 s or less, and never pass through a floor. `tests/run.gd` drops both from the Core at 60, 40, 30 and 20 frames a second. Test fast things at low frame rates too: `--fixed-fps 20`.
+- Owner asked for typed chat instead of voice, and for names. Claude: `game/ui/chat.gd` (message `say {x}`) and a nickname in `Parts.player`, sent as `n` in `look`. Always show a player with `online.name_of(id)`, never `Friend.NAMES` directly. Text from other phones goes through `Chat.clean()` or `Friend.clean_name()`. Chat is for one room only, is never stored, can be muted per friend and switched off in Settings. Before a public release it also needs a way to report and block players.

@@ -58,6 +58,7 @@ func _go() -> void:
 	b.online.net.refused.connect(func(w: String) -> void: why[0] = w)
 	b.online.net.join("ZZZZ")
 	_check("a wrong code is explained", await _until(func() -> bool: return why[0] == "room", 8.0), why[0])
+	a.parts.player = "Kofi"
 	a.online.net.make()
 	_check("a room is made", await _until(func() -> bool: return a.online.net.is_in(), 8.0), a.online.net.code)
 	a.parts.win("paint_aqua")
@@ -69,6 +70,15 @@ func _go() -> void:
 	_check("they start side by side", a.pos.distance_to(b.pos) > 1.0 and a.pos.distance_to(b.pos) < 3.0, "%.1f m" % a.pos.distance_to(b.pos))
 	_check("a friend wears their own paint", await _until(func() -> bool: return fa.parts.fitted("paint") == "paint_aqua", 3.0) and b.parts.fitted("paint") == "paint_coral")
 
+	_check("a friend is seen by name", await _until(func() -> bool: return fa.called() == "Kofi", 3.0) and b.online.name_of(0) == "Kofi" and fa._name.text.begins_with("Kofi"))
+	_check("without a name it is the colour", fb.called() == "Aqua" and a.hud._said == "Aqua joined", a.hud._said)
+	b.menu.settings()
+	var box: LineEdit = b.menu._box.get_node("NameRow/Name")
+	box.text = "  Ama ɛ "
+	box.text_changed.emit(box.text)
+	box.focus_exited.emit()
+	_check("a new name is seen at once", await _until(func() -> bool: return fb.called() == "Ama ɛ", 3.0))
+	_check("names from others are made safe", Friend.clean_name(7) == "" and Friend.clean_name(null) == "" and Friend.clean_name("a\nb\u202e" + "w".repeat(500)).length() == Friend.LONGEST)
 	_check("a friend is seen as their character", fa.runner.who == "runner_relay" and fb.runner.who == "runner_relay")
 	b.parts.fit("runner_comet")
 	_check("and changes while you play", await _until(func() -> bool: return fb.runner.who == "runner_comet", 3.0) and a.runner.who == "runner_relay")
@@ -170,6 +180,7 @@ func _go() -> void:
 
 	# Joint crossings and the Core use real throws on the same delayed line.
 	await _signs()
+	await _chat()
 	# The passenger's position makes a round trip. Simulate a third of
 	# a second each way, on top of the renderer's interpolation delay.
 	for net: Net in [a.online.net, b.online.net]:
@@ -275,6 +286,74 @@ func _signs() -> void:
 		a.hud.map_tapped.emit()
 		await process_frame
 		_check("map points to " + title, a.hud.dock_title.begins_with(title))
+
+
+## Typed messages: they arrive, they are cleaned, they can be muted, and they never steer.
+func _chat() -> void:
+	var fa: Friend = b.online.friends[0]
+	await _sleep(0.3)
+	_check("the chat button is there", a.hud.chat_ready and b.hud.chat_ready)
+	a.hud.chat_pressed.emit()
+	_check("it opens the writing box", a.chat.is_open and not a.hud.visible and a.chat._box.has_focus())
+	var from: Vector3 = a.pos
+	var held: String = a.kind
+	for key: Key in [KEY_W, KEY_E, KEY_SPACE, KEY_3]: # letters of a message
+		var e := InputEventKey.new()
+		e.keycode = key
+		e.physical_keycode = key
+		e.pressed = true
+		Input.parse_input_event(e)
+		await _sleep(0.12)
+		e = e.duplicate()
+		e.pressed = false
+		Input.parse_input_event(e)
+	_check("typing does not move or throw", a.pos.distance_to(from) < 0.05 and a.it == a.It.POCKET and a.kind == held, "%.2f m" % a.pos.distance_to(from))
+	a.chat._box.text = "  meet me at\nthe Core  "
+	a.chat._send_box()
+	_check("sending gives the game back", not a.chat.is_open and a.hud.visible)
+	_check("a friend reads it", await _until(func() -> bool: return b.chat.lines.size() == 1 and b.chat.lines[0].text == "meet me at the Core" and b.chat.lines[0].id == 0, 3.0))
+	_check("it stands over their head on both phones", fa.sign == "meet me at the Core" and a.online.together._label.visible)
+	b.chat.send("ɛyɛ! 😀 " + "x".repeat(200))
+	_check("letters of every language, up to a limit", await _until(func() -> bool: return a.chat.lines.size() == 2 and a.chat.lines[1].text.begins_with("ɛyɛ! 😀 xx"), 3.0) and a.chat.lines[1].text.length() == Chat.LONGEST)
+	_check("hidden characters are removed", Chat.clean("a\u202eb\u200bc\td" + "\u0301".repeat(30)).length() == 7 and Chat.clean(" \n\u200b ") == "")
+	var before: int = a.chat.lines.size()
+	for bad_one: Variant in [5, null, ["x"], {"a": 1}, "", "   ", "y".repeat(900)]:
+		b.online.net.tell({"t": "say", "x": bad_one})
+	await _sleep(0.8)
+	_check("wrong messages are ignored", a.chat.lines.size() == before and b.online.net.is_in())
+	await _sleep(2.0)
+	for i in 12:
+		b.online.net.tell({"t": "say", "x": "flood %d" % i})
+	await _sleep(1.0)
+	_check("a flood is held back", a.chat.lines.size() - before <= Chat.BURST + 1 and a.chat.lines.size() > before, "%d of 12 shown" % (a.chat.lines.size() - before))
+	a.chat.mute(1, true)
+	await _sleep(3.0)
+	b.chat.open()
+	b.chat._box.text = "can you hear me"
+	b.chat._send_box()
+	b.chat.open()
+	b.chat._box.text = "too quick"
+	b.chat._send_box()
+	_check("sent too quickly, the words stay in the box", b.chat.is_open and b.chat._box.text == "too quick")
+	b.chat.close()
+	await _sleep(1.2)
+	_check("a muted friend is silent", a.chat.lines.all(func(l: Dictionary) -> bool: return l.id == 0) and a.online.friends[1].sign == "")
+	_check("and their name is hidden too", a.online.name_of(1) == "Aqua")
+	a.chat.mute(1, false)
+	b.chat.send("and now")
+	_check("and can be heard again", await _until(func() -> bool: return a.chat.lines.back().text == "and now", 3.0))
+	a.parts.settings.chat = 0.0
+	before = a.chat.lines.size()
+	b.chat._sent_at = -10.0
+	b.chat.send("switched off")
+	await _sleep(0.8)
+	_check("chat can be switched off", a.chat.lines.size() == before and not a.hud.chat_ready)
+	a.parts.settings.chat = 1.0
+	b.chat.open()
+	b.menu.pause(1)
+	b.menu.resume()
+	b.chat.close()
+	_check("the controls always come back", b.hud.visible and not b.chat.is_open and not paused)
 
 
 func _core_group() -> void:

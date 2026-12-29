@@ -9,6 +9,11 @@ const KINDS := ["car", "bike", "glider", "robot", "bridge"]
 const SIZE := 60 # bytes in one position message
 const IT := {"POCKET": 0, "WIND": 1, "AIR": 2, "READY": 3, "ROOF": 4, "DRIVE": 5, "FOLD": 6}
 
+const LONGEST := 12 # letters in a name
+
+var nick := "" # what they call themselves
+var quiet := false # muted: then their name is not shown either
+var greet := false # say that they joined, as soon as we know their name
 var sign := ""
 var wind_at := -3000 # local time of the last throw seen in position updates
 var id := 0
@@ -49,6 +54,16 @@ func _init(p_id := 0) -> void:
 	id = p_id
 
 
+## Whatever a player or another phone gives as a name, made safe to show.
+static func clean_name(from: Variant) -> String:
+	return Chat.clean(from.left(200)).left(LONGEST).strip_edges() if from is String else ""
+
+
+## What to call them on screen.
+func called() -> String:
+	return NAMES[id] if nick == "" or quiet else nick
+
+
 func _ready() -> void:
 	add_child(runner)
 	runner.tint(COLORS[id])
@@ -69,6 +84,7 @@ func _ready() -> void:
 	_name.fixed_size = true
 	_name.no_depth_test = true
 	_name.pixel_size = 0.0011
+	_name.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	add_child(_name)
 	_use("car")
 	visible = false # until the first message
@@ -243,7 +259,7 @@ func advance(dt: float, eye: Vector3, host_car: Vehicle, host_kind: String) -> v
 	_hand_cube(dt)
 	_name.position = (pos + Vector3.UP * (8.6 if kind == "robot" else 2.0) if me == 2 else runner.position + Vector3.UP * 2.25)
 	var away := _name.position.distance_to(eye)
-	_name.text = sign if sign != "" else NAMES[id] if away < 60.0 else "%s  %d m" % [NAMES[id], roundi(away)]
+	_name.text = sign if sign != "" else called() if away < 60.0 else "%s  %d m" % [called(), roundi(away)]
 	_name.modulate.a = 0.45 if heard > 2.0 else 1.0
 
 

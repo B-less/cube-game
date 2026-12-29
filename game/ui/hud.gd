@@ -15,9 +15,11 @@ signal shop_pressed
 signal map_tapped
 signal offer_pressed
 signal sign_pressed(index: int)
+signal chat_pressed
 
 const SIGNS := ["Throw it!", "Catch!", "Follow me", "Nice!"]
 var signs_visible := false
+var chat_ready := false
 signal reset_pressed
 signal picked(kind: String)
 
@@ -120,6 +122,10 @@ func _sign(i: int) -> Rect2:
 	return Rect2(Vector2(18 + 121 * (i % 2), 316 + 58 * floori(i / 2.0)) * _unit, Vector2(114, 51) * _unit)
 
 
+func _chat() -> Rect2: # under the signs
+	return Rect2(Vector2(18, 432) * _unit, Vector2(235, 51) * _unit)
+
+
 func _shop() -> Rect2:
 	var s := Vector2(330, 74) * _unit
 	return Rect2(Vector2((size.x - s.x) / 2.0, size.y - s.y - 34 * _unit), s)
@@ -160,6 +166,9 @@ func _job(p: Vector2) -> String:
 			if _sign(i).has_point(p):
 				sign_pressed.emit(i)
 				return "button"
+	if chat_ready and _chat().has_point(p):
+		chat_pressed.emit()
+		return "button"
 	for i in 5:
 		if not driving and _slot(i).grow(3).has_point(p):
 			picked.emit(COLORS.keys()[i])
@@ -274,6 +283,8 @@ func _draw() -> void:
 	if signs_visible:
 		for i in SIGNS.size():
 			_button(_sign(i), SIGNS[i], false, 22)
+	if chat_ready:
+		_button(_chat(), "Chat", false, 22)
 	# joystick
 	var home := Vector2(150 * u, size.y - 130 * u)
 	for f: Dictionary in _fingers.values():

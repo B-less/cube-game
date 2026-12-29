@@ -2,7 +2,8 @@
 //
 // It only passes messages between the (at most four) players of a room. Every phone runs
 // its own player, so nothing about the game is worked out here, and nothing is stored.
-// There are no accounts, no names and no chat: a player is a number from 0 to 3.
+// There are no accounts: a player is a number from 0 to 3. Nicknames and room chat pass
+// through like everything else and are never stored or read here.
 //
 //   GET /                                  "ok"
 //   GET /room/BCDF?how=make|join&v=1       a WebSocket

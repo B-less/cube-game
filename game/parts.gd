@@ -54,7 +54,8 @@ var owned := {}
 var found := {} # names of the places found
 var best := {} # quickest catch for each vehicle
 var fresh := {} # won but not looked at in the shop yet
-var settings := {"volume": 1.0, "look": 1.0}
+var settings := {"volume": 1.0, "look": 1.0, "chat": 1.0}
+var player := "" # the name friends see. Empty: they see the room colour, like "Coral"
 var _fitted := {}
 
 
@@ -149,6 +150,7 @@ func save() -> bool:
 	c.set_value("progress", "best", best)
 	c.set_value("progress", "fresh", fresh.keys())
 	c.set_value("progress", "settings", settings)
+	c.set_value("progress", "player", player)
 	# write next to it first, so a flat battery cannot destroy the old file
 	if c.save(save_path + ".new") == OK and DirAccess.rename_absolute(save_path + ".new", save_path) == OK:
 		return true
@@ -176,6 +178,7 @@ func load_file() -> void:
 	var times: Variant = c.get_value("progress", "best", {})
 	if times is Dictionary:
 		best = times
+	player = Friend.clean_name(c.get_value("progress", "player", ""))
 	var chosen: Variant = c.get_value("progress", "settings", {})
 	if chosen is Dictionary:
 		for key: String in settings:

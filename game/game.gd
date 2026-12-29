@@ -9,6 +9,7 @@ const RUN := 8.2
 
 var parts := Parts.new()
 var shop := Shop.new()
+var chat := Chat.new()
 var menu := Menu.new()
 var title := false # the start screen is up
 var crossings := preload("res://game/crossings/crossings.gd").new()
@@ -98,6 +99,7 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
+	layer.add_child(chat)
 	layer.add_child(shop)
 	layer.add_child(menu)
 	_make_menus()
@@ -161,6 +163,13 @@ func _make_menus() -> void:
 
 func _make_online() -> void:
 	menu.online = online
+	online.chat = chat
+	chat.setup(online, parts)
+	hud.chat_pressed.connect(chat.open)
+	chat.opened.connect(func() -> void: # the game goes on, but the fingers write
+		hud.visible = false
+		hud.clear_input())
+	chat.closed.connect(func() -> void: hud.visible = not title and not menu.visible and not shop.visible)
 	hud.offer_pressed.connect(online.accept)
 	online.net.joined.connect(func() -> void:
 		menu.close_for_play()
@@ -168,7 +177,7 @@ func _make_online() -> void:
 		hud.visible = true
 		restart()
 		pos += Vector3(1.4 * (online.net.id - 1.5), 0, 0) # side by side at the start
-		hud.say("Room " + online.net.code, "You are %s. Give your friends the code" % Friend.NAMES[online.net.id], 5.0))
+		hud.say("Room " + online.net.code, "You are %s. Give your friends the code" % online.name_of(online.net.id), 5.0))
 	menu.visit_pressed.connect(visit)
 
 
@@ -280,7 +289,9 @@ func _title_view(dt: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST: # the phone's back button
-		if shop.visible:
+		if chat.is_open:
+			chat.close()
+		elif shop.visible:
 			shop.close()
 		elif menu.visible:
 			if menu.on_title:
@@ -569,6 +580,7 @@ func _process(real: float) -> void:
 	hud.new_parts = parts.fresh.size()
 	crossings.update(self, real)
 	online.together.update()
+	hud.chat_ready = chat.ready_to_use()
 	hud.at = world.focus
 	hud.yaw = cam_yaw
 	hud.driving = me == Me.DRIVE or me == Me.RIDE
@@ -579,6 +591,8 @@ func _process(real: float) -> void:
 
 
 func _keys(dt: float) -> void: # for playing on a computer
+	if chat.is_open: # those letters are words
+		return
 	var k := Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_down", "ui_up"))
 	k += Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_W)) - float(Input.is_key_pressed(KEY_S)))
 	if k != Vector2.ZERO:
@@ -590,6 +604,10 @@ func _keys(dt: float) -> void: # for playing on a computer
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
+	if chat.is_open:
+		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+			chat.close()
+		return
 	if not (e is InputEventKey) or e.echo or (title and not shop.visible) or menu.visible:
 		return
 	if shop.visible:
@@ -607,6 +625,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_ESCAPE when e.pressed: hud.menu_pressed.emit()
 		KEY_Q when e.pressed and hud.at_shop: _open_shop()
 		KEY_C when e.pressed: online.accept()
+		KEY_T when e.pressed:
+			chat.open()
+			get_viewport().set_input_as_handled() # or the T lands in the box
 		KEY_R when e.pressed: crossings.retry(self)
 		KEY_G when e.pressed: hud.quality_pressed.emit()
 		KEY_1 when e.pressed: pick("car")

@@ -92,7 +92,9 @@ func pause(quality: int) -> void:
 			row.add_child(GameSkin.label("Go to", 24, Color(GameSkin.INK, 0.75)))
 			_box.add_child(row)
 			for id in online.names():
-				var b := GameSkin.button(Friend.NAMES[id], 60)
+				var b := GameSkin.button(online.name_of(id), 60)
+				b.clip_text = true
+				b.add_theme_font_size_override("font_size", 21)
 				b.add_theme_color_override("font_color", Friend.COLORS[id])
 				b.pressed.connect(func() -> void:
 					resume()
@@ -117,7 +119,8 @@ func friends(note := "") -> void:
 	if not online.net.refused.is_connected(_refused):
 		online.net.refused.connect(_refused)
 	_clear()
-	_box.add_child(GameSkin.label("Play with friends", 56))
+	_box.add_child(GameSkin.label("Play with friends", 48))
+	_name_row()
 	_add("Make a room", func() -> void:
 		if not _busy:
 			_wait_for("Making a room...")
@@ -148,6 +151,30 @@ func friends(note := "") -> void:
 	line.name = "Note"
 	_box.add_child(line)
 	_add("Back", back).name = "Back"
+
+
+## Near the top of the page, where a phone's keyboard does not cover it.
+func _name_row() -> void:
+	var row := HBoxContainer.new()
+	row.name = "NameRow"
+	row.add_theme_constant_override("separation", 10)
+	row.add_child(GameSkin.label("Your name", 26, Color(GameSkin.INK, 0.75)))
+	var box := LineEdit.new()
+	box.name = "Name"
+	box.text = parts.player
+	box.max_length = Friend.LONGEST
+	box.placeholder_text = "Type a nickname"
+	box.size_flags_horizontal = SIZE_EXPAND_FILL
+	box.custom_minimum_size.y = 54
+	box.add_theme_stylebox_override("normal", GameSkin.flat(Color(0.02, 0.03, 0.06, 0.95), Color(GameSkin.LIME, 0.7)))
+	box.text_changed.connect(func(text: String) -> void: parts.player = Friend.clean_name(text))
+	var done := func() -> void: # friends in the room see it at once
+		parts.save()
+		parts.changed.emit()
+	box.focus_exited.connect(done)
+	box.text_submitted.connect(func(_text: String) -> void: box.release_focus())
+	row.add_child(box)
+	_box.add_child(row)
 
 
 func _spaced() -> String:
@@ -193,7 +220,8 @@ func resume() -> void:
 
 func settings() -> void:
 	_clear()
-	_box.add_child(GameSkin.label("Settings", 72))
+	_box.add_child(GameSkin.label("Settings", 60))
+	_name_row()
 	_box.add_child(GameSkin.label("Graphics", 26, Color(GameSkin.INK, 0.75)))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -210,6 +238,10 @@ func settings() -> void:
 		row.add_child(b)
 	_slider("Sound", "volume", 0.0, 1.0)
 	_slider("Camera speed", "look", 0.4, 2.0)
+	_add("Room chat: " + ("on" if parts.settings.chat > 0.5 else "off"), func() -> void:
+		parts.settings.chat = 0.0 if parts.settings.chat > 0.5 else 1.0
+		parts.changed.emit()
+		settings()).name = "Chat"
 	_add("Back", back).name = "Back"
 
 

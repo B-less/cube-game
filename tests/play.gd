@@ -222,6 +222,12 @@ func _characters() -> void:
 		saved.save_path = save_path
 		saved.load_file()
 		_check(name_ + " is remembered", saved.fitted("runner") == id)
+	g.parts.player = "Kofi"
+	g.parts.save()
+	var again := Parts.new()
+	again.save_path = save_path
+	again.load_file()
+	_check("the player's name is remembered", again.player == "Kofi")
 	g.menu.title() # from the start screen, and back to it
 	g.title = true
 	g.menu.character_pressed.emit()

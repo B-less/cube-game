@@ -51,6 +51,7 @@ func room_changed() -> void:
 		_label.fixed_size = true
 		_label.no_depth_test = true
 		_label.pixel_size = 0.0011
+		_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM # long lines grow upwards
 		g.add_child(_label)
 	if _label != null:
 		_label.hide()
@@ -72,18 +73,39 @@ func next_pin() -> bool:
 
 func sign_at(i: int) -> void:
 	if _active and playing() and i >= 0 and i < Hud.SIGNS.size():
-		_show(g.online.net.id, i)
+		_show(g.online.net.id, Hud.SIGNS[i])
 		g.online.net.tell({"t": "sign", "i": i})
 
 
-func _show(id: int, i: int) -> void:
-	_signs[id] = Time.get_ticks_msec() + SIGN_MS
+## A typed line, in the same bubble as the signs.
+func speak(id: int, text: String) -> void:
+	if not _active:
+		return
+	var rows := [""]
+	for word in text.split(" "):
+		while word.length() > 30: # one very long word
+			rows.append(word.left(30))
+			word = word.substr(30)
+		if rows.back() != "" and rows.back().length() + word.length() > 29:
+			rows.append(word)
+		else:
+			rows[-1] = (rows.back() + " " + word).strip_edges()
+	_show(id, "\n".join(rows).strip_edges(), SIGN_MS + text.length() * 45)
+
+
+func hush(id: int) -> void:
+	if _signs.has(id):
+		_signs[id] = 0
+
+
+func _show(id: int, text: String, ms := SIGN_MS) -> void:
+	_signs[id] = Time.get_ticks_msec() + ms
 	if id == g.online.net.id:
-		_label.text = Hud.SIGNS[i]
+		_label.text = text
 		_label.modulate = Friend.COLORS[id]
 		_label.show()
 	else:
-		g.online.friends[id].sign = Hud.SIGNS[i]
+		g.online.friends[id].sign = text
 
 
 func receive(id: int, m: Dictionary) -> void:
@@ -97,7 +119,7 @@ func receive(id: int, m: Dictionary) -> void:
 		"sign":
 			var i: Variant = m.get("i")
 			if m.size() == 3 and i is float and i >= 0 and i < Hud.SIGNS.size() and floorf(i) == i:
-				_show(id, int(i))
+				_show(id, Hud.SIGNS[int(i)])
 		"link", "sky":
 			if m.size() == 3 and m.get("to") is float and m.to == g.online.net.id:
 				pairs[0 if m.t == "link" else 1].receipt(id, now)

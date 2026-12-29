@@ -4,10 +4,11 @@ extends Node
 ## room and handles what they do to each other: catch a cube, ride along, share a bridge.
 ##
 ## Messages between players, all sent with `net.tell()`:
-##   look {fit}          the parts they wear
+##   look {fit, n}       the parts they wear and their name, which may be empty
 ##   lay {a, b}, unlay   their bridge
 ##   take {k}            "may I have the vehicle you threw?", to its owner
 ##   give {k, p, r, v, f, air}   the owner's yes. Without it nothing happens.
+##   say {x}             a typed line, see game/ui/chat.gd
 ##   sign {i}           index into Hud.SIGNS
 ##   chorus             a throw towards the centre of the Core deck
 ##   link, sky          crossing seen by a partner, never an instruction to grant a part
@@ -16,6 +17,7 @@ extends Node
 const BEAT := 0.1 # seconds between positions
 
 var g: Node
+var chat: Chat
 var net := Net.new()
 var together := preload("res://game/online/together.gd").new()
 var friends := {} # id -> Friend
@@ -37,10 +39,11 @@ func setup(game: Node) -> void:
 	net.came.connect(func(id: int) -> void:
 		_add(id)
 		_introduce(id)
-		g.hud.say(Friend.NAMES[id] + " joined", "", 2.0))
+		(friends[id] as Friend).greet = true)
 	net.left.connect(func(id: int) -> void:
+		var who := name_of(id)
 		_remove(id)
-		g.hud.say(Friend.NAMES[id] + " left", "", 2.0))
+		g.hud.say(who + " left", "", 2.0))
 	net.moved.connect(func(id: int, b: PackedByteArray) -> void:
 		if friends.has(id):
 			(friends[id] as Friend).hear(b))
@@ -56,6 +59,12 @@ func names() -> Array[int]:
 	ids.assign(friends.keys())
 	ids.sort()
 	return ids
+
+
+func name_of(id: int) -> String:
+	if id == net.id and g.parts.player != "":
+		return g.parts.player
+	return (friends[id] as Friend).called() if friends.has(id) else Friend.NAMES[id]
 
 
 func leave() -> void:
@@ -106,7 +115,7 @@ func _introduce(to: int) -> void:
 	var fit := {}
 	for slot: String in Parts.SLOTS:
 		fit[slot] = g.parts.fitted(slot)
-	net.tell({"t": "look", "fit": fit}, to)
+	net.tell({"t": "look", "fit": fit, "n": g.parts.player}, to)
 	if _bridge_sent and not g.world.map.bridge.is_empty():
 		_tell_bridge(to)
 
@@ -195,7 +204,7 @@ func _look_around() -> void:
 				offer = {"act": "take", "id": id, "text": "Catch!" if flies else "Take the " + f.kind}
 		elif f.me == 2 and f.kind in ["car", "robot"] and gap < f.car.info.near + 2.0 and level < 2.5 and _seat_free(id):
 			closest = gap
-			offer = {"act": "ride", "id": id, "text": "Ride with " + Friend.NAMES[id]}
+			offer = {"act": "ride", "id": id, "text": "Ride with " + name_of(id)}
 
 
 func _seat_free(id: int) -> bool:
@@ -252,8 +261,15 @@ func _told(id: int, m: Dictionary) -> void:
 	match m.get("t"):
 		"sign", "chorus", "link", "sky":
 			together.receive(id, m)
+		"say":
+			if chat != null:
+				chat.hear(id, m)
 		"look":
 			f.wear(m.get("fit"))
+			f.nick = Friend.clean_name(m.get("n"))
+			if f.greet:
+				f.greet = false
+				g.hud.say(f.called() + " joined", "", 2.0)
 		"lay":
 			var a: Variant = _vector(m.get("a"))
 			var b: Variant = _vector(m.get("b"))
@@ -279,7 +295,7 @@ func _give(id: int, kind: String) -> void:
 	g.it = g.It.POCKET
 	g.car.show_at(0.0)
 	g.sounds.play("catch", -4.0)
-	g.hud.say("%s caught it" % Friend.NAMES[id], "You still have your cube", 2.2)
+	g.hud.say("%s caught it" % name_of(id), "You still have your cube", 2.2)
 
 
 func _receive(id: int, m: Dictionary) -> void:
@@ -291,7 +307,7 @@ func _receive(id: int, m: Dictionary) -> void:
 	var q := Quaternion(r[0], r[1], r[2], r[3])
 	if q.length_squared() < 0.5 or at.distance_to(g.pos) > 30.0 or v.length() > 90.0:
 		return
-	g.adopt(m.k, at, Basis(q.normalized()), v, clampf(m.f, 0.0, 1.0), m.get("air") == true, Friend.NAMES[id])
+	g.adopt(m.k, at, Basis(q.normalized()), v, clampf(m.f, 0.0, 1.0), m.get("air") == true, name_of(id))
 
 
 func _vector(v: Variant) -> Variant:
