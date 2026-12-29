@@ -478,17 +478,18 @@ func _battle() -> void:
 		await _sleep(0.05)
 		most = maxi(most, a.online.net.sent)
 	_check("a busy fight stays below the server's limit", most <= 34 and a.online.net.is_in(), "%d messages a second" % most)
-	# false hits
+	# false hits. First let the busy second pass, or the live server would see one flood
+	await _sleep(1.5)
 	b.combat.fight.shield = Fight.SHIELD
 	b.combat.fight.health = Fight.HEALTH
 	for m: Dictionary in [{"t": "hit", "w": "snap", "d": 500.0}, {"t": "hit", "w": "bomb", "d": 5.0}, {"t": "hit", "w": "snap", "d": -5.0}, {"t": "hit"}, {"t": "vit", "h": "x"}, {"t": "herd", "s": [1]}, {"t": "zap", "a": 1}, {"t": "nick", "i": 99, "d": 5}, {"t": "fell", "i": -4}, {"t": "pew"}, {"t": "down"}, {"t": "rule", "on": 5}]:
-		a.online.net.tell(m)
+		a.online.net.post(m)
 	for i in 12:
-		a.online.net.tell({"t": "hit", "w": "needle", "d": 78.0})
+		a.online.net.post({"t": "hit", "w": "needle", "d": 78.0})
 	await _sleep(0.7)
 	_check("impossible hits are held back", b.combat.fight.standing() == false or b.combat.fight.health + b.combat.fight.shield >= 0.0)
 	_check("b burst once at most", b.combat.fight.out <= Fight.AWAY)
-	_check("a gets the point", await _until(func() -> bool: return a.combat.fight.broken >= 1, 2.0) and fb.out)
+	_check("a gets the point", await _until(func() -> bool: return a.combat.fight.broken >= 1 and fb.out, 2.0))
 	_check("b is back", await _until(func() -> bool: return b.combat.fight.standing() and not fb.out, 8.0))
 	# as a team
 	b.combat.duel.set_rule(false)
