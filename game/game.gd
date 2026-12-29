@@ -182,6 +182,8 @@ func _launch() -> void:
 	car.formed = 0.0
 	car.door = Vector2.ZERO
 	threw = time
+	if maxf(absf(pos.x), absf(pos.z)) < 110.0:
+		world.core.burst()
 
 
 ## Joins the marked roof edges when one is close, or runs straight ahead when not.
@@ -339,6 +341,7 @@ func _process(real: float) -> void:
 	time += dt
 	me_t += dt
 	it_t += dt
+	world.core.update(self, dt)
 	_move_me(dt)
 	_move_it(dt)
 	_place_runner(dt)
@@ -435,6 +438,10 @@ func _move_me(dt: float) -> void:
 		else:
 			flat *= exp(-(0.5 if air else 8.0) * dt)
 		vel = Vector3(flat.x, vel.y - GRAVITY * dt, flat.z)
+		if it == It.AIR and kind in ["car", "bike", "glider"] and car.formed > 0.25 and pos.y - ground > 5.0:
+			# high above the street the runner dives after what they threw
+			var reach: Vector3 = (body.pos + body.vel * 0.12 - pos) * 3.4
+			vel = vel.lerp(body.vel * 0.7 + reach.limit_length(26.0), 1.0 - exp(-4.5 * dt))
 		pos += vel * dt
 		pos = _bump(pos, 0.38)
 		ground = world.map.floor_at(pos.x, pos.z, pos.y - minf(vel.y * dt, 0.0) + 0.6)
@@ -867,7 +874,7 @@ func _places() -> void:
 	var here := world.focus
 	var name_ := "Farmland"
 	if absf(here.x) < WorldMap.CITY and absf(here.z) < WorldMap.CITY:
-		name_ = "Old city"
+		name_ = "The Core" if maxf(absf(here.x), absf(here.z)) < 24.0 else ["Docks", "Kilns", "Spire", "Terraces"][int(here.z > 0.0) + 2 * int(here.x > 0.0)]
 	elif here.x > WorldMap.CITY and absf(here.z) < 205.0:
 		name_ = "Container port"
 	elif here.x < -WorldMap.CITY and absf(here.z) < 155.0:

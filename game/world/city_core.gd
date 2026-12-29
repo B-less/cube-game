@@ -6,7 +6,8 @@ extends RefCounted
 const HALF := 208.0
 const STREET := 16.0
 const NAMES := ["Docks", "Kilns", "Terraces", "Spire"]
-const HEIGHTS := [9.0, 18.0, 33.0, 58.0]
+const HEIGHTS := [9.0, 15.0, 22.0, 32.0]
+const AVENUE := [30.0, 40.0, 50.0, 64.0] # the main avenues are the tall ones
 const RUNWAY_X := -69.0
 
 var _city: Dictionary
@@ -60,7 +61,7 @@ func _approach() -> void:
 	for x in [-82, -56]:
 		for z in [-187, -173, -159]:
 			_city.props.append({"kind": "lamp", "pos": _point(x, z)})
-	var h: float = HEIGHTS[_district]
+	var h: float = AVENUE[_district]
 	for j in 3:
 		_block(-40, -189 + j * 28, 28, 22, h * _rng.randf_range(0.78, 1.15))
 		_city.props.append({"kind": "crate", "pos": _point(-43, -181 + j * 28)})

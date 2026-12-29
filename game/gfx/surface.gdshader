@@ -110,7 +110,7 @@ float h21(vec2 v) {
 }
 
 // x glass, y frame, z shade under the lintel, w random number of this window
-vec4 facade(vec3 lp, vec3 box_size, vec3 ln) {
+vec4 facade(vec3 lp, vec3 box_size, vec3 ln, out float far) {
 	bool x_face = abs(ln.x) > 0.5;
 	float u = x_face ? lp.z : lp.x;
 	float w = x_face ? box_size.z : box_size.x;
@@ -134,9 +134,16 @@ vec4 facade(vec3 lp, vec3 box_size, vec3 ln) {
 	vec2 d = min(f - lo, hi - f);
 	float bar = min(min(d.x, d.y), windows == 2 ? 1.0 : abs(f.x - cell.x * 0.5));
 	float frame = opening * (1.0 - smoothstep(0.05, 0.05 + max(aa.x, aa.y), bar));
-	float far = smoothstep(0.35, 1.1, max(aa.x, aa.y));
+	far = smoothstep(0.35, 1.1, max(aa.x, aa.y));
 	float shade = opening * (1.0 - smoothstep(0.0, 0.35, hi.y - f.y));
 	return mix(vec4(opening - frame, frame, shade, rnd), vec4(windows == 2 ? 0.85 : 0.34, 0.06, 0.05, 0.5), far);
+}
+
+vec3 lit_window(float r) {
+	// about a third of the windows are lit: mostly warm, some cold, a few pink
+	float on = step(0.66, fract(r * 13.7));
+	float k = fract(r * 41.3);
+	return on * (k < 0.62 ? vec3(1.0, 0.62, 0.30) : (k < 0.86 ? vec3(0.35, 0.72, 1.0) : vec3(1.0, 0.34, 0.66))) * mix(0.35, 1.0, fract(r * 77.1));
 }
 
 void fragment() {
@@ -166,6 +173,7 @@ void fragment() {
 	}
 	float rough = roughness_base + (mid - 0.5) * 0.18;
 	float metal = metallic_base;
+	vec3 lit = vec3(0.0);
 	vec3 nb = n;
 	float bump = bump_strength;
 
@@ -276,13 +284,15 @@ void fragment() {
 	}
 
 	if (windows > 0 && abs(ln.y) < 0.5) {
-		vec4 fc = facade(l_pos, v_scale, ln);
+		float far;
+		vec4 fc = facade(l_pos, v_scale, ln, far);
 		vec3 rdir = reflect(-normalize(CAMERA_POSITION_WORLD - w_pos), n);
 		vec3 pane = mix(vec3(0.035, 0.05, 0.06), vec3(0.30, 0.36, 0.42), smoothstep(-0.1, 0.6, rdir.y) * 0.55);
 		pane = mix(pane, vec3(0.62, 0.58, 0.50), step(0.72, fc.w) * 0.35);   // curtains
 		pane *= 1.0 - fc.z * 0.6;
 		col = mix(col, wear_color * 0.75 + 0.1, fc.y);
 		col = mix(col, pane, fc.x);
+		lit = mix(lit_window(fc.w), vec3(0.17, 0.12, 0.13), far) * fc.x * (windows == 2 ? 0.75 : 1.0);
 		rough = mix(rough, 0.09, fc.x);
 		metal = mix(metal, 0.35, fc.x);
 		bump *= 1.0 - fc.x;
@@ -348,6 +358,7 @@ void fragment() {
 
 	float spec = 0.5;
 	ALBEDO = col;
+	EMISSION = lit * 1.1;
 	ROUGHNESS = clamp(rough, 0.02, 1.0);
 	METALLIC = clamp(metal, 0.0, 1.0);
 	SPECULAR = spec;

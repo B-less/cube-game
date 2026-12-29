@@ -116,6 +116,7 @@ func _go() -> void:
 		high = maxf(high, g.body.pos.y)
 	_check("robot jumps", high - low > 3.0, "%.1f m" % (high - low))
 	await _fold("robot")
+	await _core()
 	await _fingers()
 	await _docks()
 	await _close_game()
@@ -126,6 +127,33 @@ func _go() -> void:
 	OS.delay_msec(240)
 	await _wait(12)
 	quit(1 if bad > 0 else 0)
+
+
+## Up the Core by lift, then off the edge after a cube.
+func _core() -> void:
+	for kind: String in ["car", "bike", "glider"]:
+		g.restart()
+		g.pick(kind)
+		var l: Dictionary = g.world.map.lifts[0]
+		await _at(l.at + Vector3(0, 0.3, 0), 0.0)
+		var up := await _until(func() -> bool: return g.pos.y > 41.9 and l.going == 0, 900)
+		_check("the lift carries the runner to the deck", up, "%.1f m" % g.pos.y)
+		g.hud.stick = Vector2(0, 1)
+		await _wait(45)
+		_check("the runner walks from the lift onto the deck", absf(g.pos.y - 42.0) < 0.1 and g.pos.z > -17.5, str(g.pos.snappedf(0.1)))
+		g.cam_yaw = -PI / 2.0 # west, over the edge
+		g.yaw = g.cam_yaw
+		g.pos = Vector3(-10.0, 42.0, 0.0)
+		g.hud.stick = Vector2(0, 1)
+		await _wait(20)
+		g._throw(0.35, 0.0)
+		var caught := await _until(func() -> bool: return g.me == g.Me.DRIVE, 400)
+		_check(kind + " is caught after the jump", caught and g.body.pos.y > 4.0, "%.0f m above the street" % g.body.pos.y)
+		g.hud.stick = Vector2(0, 0.6) if kind != "glider" else Vector2.ZERO
+		await _wait(240)
+		_check(kind + " survives the drop", g.me == g.Me.DRIVE and g.body.rot.y.y > 0.5 and g.body.pos.is_finite(), "at %s, %.0f km/h" % [g.body.pos.snappedf(0.1), g.body.vel.length() * 3.6])
+		await _fold(kind)
+	g.hud.stick = Vector2.ZERO
 
 
 func _touch(id: int, p: Vector2, down: bool, canceled := false) -> void:

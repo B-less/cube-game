@@ -54,7 +54,7 @@ def _finish(name, m, bm, angle=35):
     return ob
 
 
-def box(name, m, c, s, rot=(0, 0, 0), bevel=.02, taper=None):
+def box(name, m, c, s, rot=(0, 0, 0), bevel=.02, taper=None, steps=2):
     """taper: (x, z) scale of the top face."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1)
@@ -65,7 +65,7 @@ def box(name, m, c, s, rot=(0, 0, 0), bevel=.02, taper=None):
         v.co = Vector((v.co.x * s[0], v.co.y * s[1], v.co.z * s[2]))
     b = min(bevel, min(s) * .4)
     if b > .0005:
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=b, segments=2, affect="EDGES", profile=.6)
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=b, segments=steps, affect="EDGES", profile=.6)
     bm.transform(Matrix.Translation(c) @ Euler(rot, "XYZ").to_matrix().to_4x4())
     return _finish(name, m, bm)
 

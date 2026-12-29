@@ -20,6 +20,10 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 | Game rules, runner movement, throw, fold, camera | `game/game.gd` |
 | Where everything in the world stands | `game/world/world_map.gd` |
 | GPT's city layout | `game/world/city_core.gd` |
+| Cyber downtown, gates, stalls, sign words, district colours | `game/world/downtown.gd` |
+| The Core: giant cube, lifts, open deck | `game/world/the_core.gd` |
+| Flying traffic | `game/world/sky_traffic.gd` |
+| City models from Blender | `tools/make_city.py` makes `assets/city/city_kit.glb`. Place one with `WorldMap._prop()` |
 | Loading chunks and drawing them | `game/world/world.gd` |
 | Materials, sun, sky, graphics levels | `game/gfx/look.gd` |
 | Car physics | `game/car/car_physics.gd` |
@@ -67,7 +71,8 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 
 ## Next tasks
 - [x] **GPT:** the first playable run from its design: one ramp, one gap, jump it or bridge it. Add a reason to come back that is not a race: parts you win and see click into your car.
-- [ ] **GPT:** more life in the city: shop signs, market stalls, alleys, different roof routes in each district.
+- [x] **Claude:** a cyber city core with signs, stalls and lights.
+- [ ] **GPT:** alleys and a different roof route in each district, and something to do on the Core's deck. Use the neon colour of the district.
 - [x] **Claude:** bridge cube, with an edge that snaps to `WorldMap.gaps`.
 - [x] **Claude:** bike cube, with the runner landing on the seat.
 - [x] **Claude:** glider cube, then the giant robot cube.
@@ -82,3 +87,4 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - GPT: built the Docks crossing for all five cubes, added one-tap retries and the saved Dock Wing, and tested each crossing in `tests/play.gd`.
 - Claude: reviewed the Docks crossing. Removed a street lamp from its approach and kept every ramp's run-up clear, made the gap 8 m so a late throw can still win, and showed the throw tip before the gate.
 - Claude: touch controls now follow every finger on its own, with pinch to zoom. Give new buttons a job in `Hud._job()`.
+- Claude: rebuilt the middle of the city around the Core, in a neon dusk, with 12 Blender models, lit windows, signs and flying traffic. The runner now dives after a cube thrown from high up. Keep `core_block_low` in step with `core_block`.

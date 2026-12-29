@@ -9,6 +9,7 @@ extends RefCounted
 ## joined by one loop road. Everything is an island, so the edge is the sea.
 
 const RUN_UP := 26.0 # metres kept free of lamps and trees before every ramp
+const Downtown := preload("res://game/world/downtown.gd")
 const CityCore := preload("res://game/world/city_core.gd")
 const CHUNK := 64.0
 const CELL := 16.0
@@ -27,6 +28,10 @@ var road_rects: Array[Rect2] = []
 var landmarks: Array[Dictionary] = []
 var big: Array[AABB] = [] # seen from far away
 var parked: Array[Transform3D] = []
+var signs := {} # Vector2i -> lettering in that chunk
+var props := {} # Vector2i -> {"model|neon": transforms}, from assets/city/city_kit.glb
+var crowns := {} # material -> bands of light on tall roofs, seen from far away
+var lifts: Array[Dictionary] = [] # the moving floors of the Core
 var docks: Dictionary # start, ramp, crest, lip, land and end of the first crossing
 var spawn := Vector3.ZERO
 var bridge := {} # the one the player has laid: a, b, width, run, length2
@@ -37,10 +42,12 @@ var _ramp_cells := {}
 var _hills := FastNoiseLite.new()
 var _woods := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
+var _deco := RandomNumberGenerator.new() # signs and clutter, so they never move a building
 
 
 func build(seed_value: int) -> void:
 	_rng.seed = seed_value
+	_deco.seed = seed_value + 9
 	_hills.seed = seed_value
 	_hills.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_hills.frequency = 0.0042
@@ -104,6 +111,10 @@ func floor_at(x: float, z: float, limit: float) -> float:
 	for b: AABB in _solids.get(_cell(x, z), []):
 		if b.end.y > y and b.end.y <= limit and x >= b.position.x and x <= b.end.x and z >= b.position.z and z <= b.end.z:
 			y = b.end.y
+	if absf(x) < 24.0 and absf(z) < 24.0:
+		for l in lifts:
+			if l.y > y and l.y <= limit and absf(x - l.at.x) < 2.0 and absf(z - l.at.z) < 2.0:
+				y = l.y
 	if not bridge.is_empty():
 		var top := bridge_top(x, z)
 		if top > y and top <= limit:
@@ -316,6 +327,7 @@ func _city(m: Dictionary) -> void:
 			_box("wood", p.pos, Vector3(1.4, 1.4, 1.4), Basis(Vector3.UP, 0.3), true)
 	for l: Dictionary in m.landmarks:
 		landmarks.append(l)
+	Downtown.new().build(self, _rng.seed)
 	# lamps, trees and parked cars along the big streets
 	for line in range(-200, 201, 100):
 		for s in range(-188, 189, 24):
@@ -405,10 +417,11 @@ func _building(b: AABB, district: String) -> void:
 	_foot(b)
 	if s.y > 12.0:
 		big.append(b)
-	if district == "Spire" and s.y > 30.0:
-		_tower(c, s)
+	if s.y > 28.0 and minf(s.x, s.z) > 10.0:
+		_tower(c, s, district)
+		_shop_signs(b, district)
 		return
-	var choice: Array = {"Docks": ["brick", "brown", "slab"], "Kilns": ["brick", "brown", "ochre"], "Terraces": ["plaster", "ochre", "blue", "brick"]}.get(district, ["slab", "plaster", "brown"])
+	var choice: Array = {"Docks": ["panel", "brown", "slab"], "Kilns": ["brick", "panel", "brown"], "Terraces": ["plaster", "panel", "blue"], "Spire": ["panel", "slab"]}.get(district, ["slab", "plaster", "brown"])
 	var wall: String = choice[_rng.randi() % choice.size()]
 	_box(wall + "_w", c, s)
 	_box("concrete", c, Vector3(s.x + 0.24, 0.5, s.z + 0.24))
@@ -416,8 +429,16 @@ func _building(b: AABB, district: String) -> void:
 	for k: float in [-1.0, 1.0]: # wall around the roof
 		_box(wall, c + Vector3(k * (s.x / 2.0 - 0.15), s.y, 0), Vector3(0.3, 0.9, s.z))
 		_box(wall, c + Vector3(0, s.y, k * (s.z / 2.0 - 0.15)), Vector3(s.x - 0.6, 0.9, 0.3))
+	if Downtown.NEON.has(district) and _deco.randf() < 0.45: # light up the corners
+		var up: String = Downtown.NEON[district]
+		for a: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			_box(up, c + Vector3(a.x * s.x / 2.0, 3.6, a.y * s.z / 2.0), Vector3(0.16, s.y - 4.2, 0.16))
 	_box("deck", c + Vector3.UP * (s.y - 0.02), Vector3(s.x - 0.6, 0.06, s.z - 0.6))
-	_roof_things(c + Vector3.UP * s.y, s)
+	if Downtown.NEON.has(district) and minf(s.x, s.z) > 7.5 and _deco.randf() < 0.5:
+		_prop("rig", Downtown.NEON[district], c + Vector3.UP * s.y, 0.0 if s.x > s.z else PI / 2.0)
+	else:
+		_roof_things(c + Vector3.UP * s.y, s)
+	_shop_signs(b, district)
 	if wall in ["plaster", "ochre", "blue"] and s.y > 9.0:
 		_balconies(c, s)
 	if _rng.randf() < 0.6: # awnings
@@ -457,7 +478,74 @@ func _roof_things(top: Vector3, s: Vector3) -> void:
 		_box("steel", spot.call(4.0), Vector3(0.1, 5.0, 0.1))
 
 
-func _tower(c: Vector3, s: Vector3) -> void:
+## One of the Blender models, standing at `at` and facing `yaw`.
+func _prop(kind: String, neon: String, at: Vector3, yaw := 0.0, size := 1.0, solid := Vector3.ZERO) -> void:
+	var key := chunk_at(at.x, at.z)
+	if not props.has(key):
+		props[key] = {}
+	var id := kind + "|" + neon
+	if not props[key].has(id):
+		props[key][id] = []
+	props[key][id].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size), at))
+	if solid != Vector3.ZERO:
+		var half := solid if absf(sin(yaw)) < 0.5 else Vector3(solid.z, solid.y, solid.x)
+		_solid(AABB(at - Vector3(half.x, 0, half.z) / 2.0, half))
+
+
+## The colour of the district this spot belongs to.
+func neon_at(x: float, z: float) -> String:
+	return "neon_violet" if x > 0.0 and z <= 0.0 else "neon_pink" if x > 0.0 else "neon_aqua" if z <= 0.0 else "neon_orange"
+
+
+## A lit sign over the shops on every side that looks at a street.
+func _shop_signs(b: AABB, district: String) -> void:
+	var words: Array = Downtown.WORDS.get(district, [])
+	if words.is_empty():
+		return
+	var c := b.get_center()
+	for n: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		var half := absf(n.dot(b.size)) / 2.0
+		var wide := b.size.z if n.x != 0.0 else b.size.x
+		var street := false
+		for out: float in [4.5, 11.0]:
+			var p := c + n * (half + out)
+			for r in road_rects:
+				street = street or r.has_point(Vector2(p.x, p.z))
+		if not street or wide < 6.0:
+			continue
+		var text: String = words[_deco.randi() % words.size()]
+		var long := minf(wide - 1.0, text.length() * 0.52 + 0.8)
+		var at := Vector3(c.x, 3.0, c.z) + n * (half + 0.22)
+		var size := Vector3(0.4, 1.1, long) if n.x != 0.0 else Vector3(long, 1.1, 0.4)
+		var neon: String = Downtown.NEON[district]
+		_box("steel_dark", at, size)
+		_box(neon, at + Vector3.DOWN * 0.1, Vector3(size.x, 0.1, size.z))
+		sign_text(text, at + Vector3.UP * 0.55 + n * 0.23, n, (long - 0.6) / (text.length() * 0.52), neon, 80.0)
+		var beside := Vector3(-n.z, 0, n.x)
+		var wall := Vector3(c.x, 0, c.z) + n * half
+		var spot := wall + n * 0.5 - beside * (wide / 2.0 - 1.8)
+		if wide > 9.0 and _deco.randf() < 0.35 and _free(Vector2(spot.x, spot.z), -0.2):
+			_prop("vendor", neon, spot, atan2(n.x, n.z), 1.0, Vector3(2.1, 2.1, 0.9))
+			_prop("pool", neon, wall + n * 2.0 - beside * (wide / 2.0 - 1.8) + Vector3.UP * 0.17, 0.0, 5.0)
+		if b.size.y > 12.0 and _deco.randf() < 0.6:
+			_prop("wallbox", neon, wall + Vector3.UP * 5.6 - beside * (wide / 2.0 - 1.4), atan2(n.x, n.z))
+		if b.size.y > 11.0 and _deco.randf() < 0.55: # a tall sign that sticks out over the pavement
+			var along := Vector3(-n.z, 0, n.x) * (wide / 2.0 - 0.8)
+			var post := Vector3(c.x, 5.2, c.z) + n * (half + 0.9) + along
+			_box("steel_dark", post, Vector3(1.3, 4.6, 0.3) if n.x != 0.0 else Vector3(0.3, 4.6, 1.3))
+			for k in 3:
+				_box(neon, post + Vector3.UP * (0.45 + k * 1.35), Vector3(0.9, 0.9, 0.42) if n.x != 0.0 else Vector3(0.42, 0.9, 0.9))
+
+
+## Lettering that glows. `high` is the height of a capital letter in metres, about.
+func sign_text(text: String, at: Vector3, face: Vector3, high: float, neon: String, far: float) -> void:
+	var key := chunk_at(at.x, at.z)
+	if not signs.has(key):
+		signs[key] = []
+	signs[key].append({"text": text, "at": at, "yaw": atan2(face.x, face.z), "high": high, "neon": neon, "far": far})
+
+
+func _tower(c: Vector3, s: Vector3, district := "Spire") -> void:
 	var skin: String = ["tower_w", "tower2_w", "tower_w", "slab_w"][_rng.randi() % 4]
 	var base := minf(12.8, s.y * 0.3)
 	_box("slab_w", c, Vector3(s.x, base, s.z))
@@ -468,7 +556,16 @@ func _tower(c: Vector3, s: Vector3) -> void:
 	var t := Vector3(a.x * 0.68, s.y - base - a.y, a.z * 0.68)
 	_box(skin, c + Vector3.UP * (base + a.y), t)
 	_box("steel_dark", c + Vector3.UP * s.y, Vector3(t.x + 0.3, 0.8, t.z + 0.3))
-	if s.y > 48.0:
+	var neon: String = Downtown.NEON.get(district, "neon_lime") # a crown in the district's colour
+	for y: float in [base + a.y + 0.7, s.y + 0.9]:
+		var ring := a if y < s.y else t
+		_box(neon, c + Vector3.UP * y, Vector3(ring.x + 0.5, 0.35, ring.z + 0.5))
+	if not crowns.has(neon):
+		crowns[neon] = []
+	crowns[neon].append([Transform3D(Basis.IDENTITY, c + Vector3.UP * (s.y + 1.1)), Vector3(t.x + 0.4, 0.6, t.z + 0.4)])
+	if minf(t.x, t.z) > 5.0 and _deco.randf() < 0.5:
+		_prop("holo", neon, c + Vector3.UP * (s.y + 0.8))
+	elif s.y > 48.0:
 		_box("steel", c + Vector3.UP * s.y, Vector3(0.4, 13.0, 0.4))
 	for k: float in [-0.5, 0.5]: # fins that catch the evening light
 		for f: float in [-0.5, 0.5]:
@@ -477,6 +574,11 @@ func _tower(c: Vector3, s: Vector3) -> void:
 
 func _lamp(p: Vector3, yaw: float) -> void:
 	var turn := Basis(Vector3.UP, yaw)
+	if maxf(absf(p.x), absf(p.z)) < CITY:
+		var neon := neon_at(p.x, p.z)
+		_prop("lamp", neon, p, yaw, 1.0, Vector3(0.3, 6.0, 0.3))
+		_prop("pool", neon, p + turn * Vector3(2.2, 0.0, 0) + Vector3.UP * 0.17, yaw, 11.0)
+		return
 	_box("steel_dark", p, Vector3(0.36, 0.5, 0.36))
 	_box("steel_dark", p, Vector3(0.13, 6.2, 0.13))
 	_box("steel_dark", p + turn * Vector3(0.9, 6.1, 0), Vector3(1.9, 0.09, 0.09), turn)

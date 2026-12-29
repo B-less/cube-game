@@ -91,7 +91,7 @@ float h21(vec2 v) {
 }
 
 // x glass, y frame, z shade under the lintel, w random number of this window
-vec4 facade(vec3 lp, vec3 box_size, vec3 ln) {
+vec4 facade(vec3 lp, vec3 box_size, vec3 ln, out float far) {
 	bool x_face = abs(ln.x) > 0.5;
 	float u = x_face ? lp.z : lp.x;
 	float w = x_face ? box_size.z : box_size.x;
@@ -115,14 +115,22 @@ vec4 facade(vec3 lp, vec3 box_size, vec3 ln) {
 	vec2 d = min(f - lo, hi - f);
 	float bar = min(min(d.x, d.y), windows == 2 ? 1.0 : abs(f.x - cell.x * 0.5));
 	float frame = opening * (1.0 - smoothstep(0.05, 0.05 + max(aa.x, aa.y), bar));
-	float far = smoothstep(0.35, 1.1, max(aa.x, aa.y));
+	far = smoothstep(0.35, 1.1, max(aa.x, aa.y));
 	float shade = opening * (1.0 - smoothstep(0.0, 0.35, hi.y - f.y));
 	return mix(vec4(opening - frame, frame, shade, rnd), vec4(windows == 2 ? 0.85 : 0.34, 0.06, 0.05, 0.5), far);
+}
+
+vec3 lit_window(float r) {
+	// about a third of the windows are lit: mostly warm, some cold, a few pink
+	float on = step(0.66, fract(r * 13.7));
+	float k = fract(r * 41.3);
+	return on * (k < 0.62 ? vec3(1.0, 0.62, 0.30) : (k < 0.86 ? vec3(0.35, 0.72, 1.0) : vec3(1.0, 0.34, 0.66))) * mix(0.35, 1.0, fract(r * 77.1));
 }
 
 void fragment() {
 	{
 		vec3 n = w_nrm;
+		vec3 lit = vec3(0.0);
 		vec3 an = abs(n);
 		vec3 p = local_space ? l_pos * local_scale : w_pos;
 		// One planar projection (the face's main axis) instead of three.
@@ -173,10 +181,12 @@ void fragment() {
 			col = mix(col, dirt_color, (1.0 - smoothstep(0.0, 1.2, h)) * dirt_amount);
 		}
 		if (windows > 0 && vertical) {
-			vec4 fc = facade(l_pos, v_box, an.x > an.z ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0));
+			float far;
+			vec4 fc = facade(l_pos, v_box, an.x > an.z ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0), far);
 			vec3 pane = mix(vec3(0.07, 0.09, 0.11), vec3(0.32, 0.37, 0.42), smoothstep(0.1, 0.9, fract(fc.w * 3.7)) * 0.6);
 			col = mix(mix(col, wear_color * 0.75 + 0.1, fc.y), pane * (1.0 - fc.z * 0.6), fc.x);
+			lit = mix(lit_window(fc.w), vec3(0.17, 0.12, 0.13), far) * fc.x * 0.8;
 		}
-		ALBEDO = col * (rl_lite_amb.rgb + rl_lite_sun_col.rgb * v_sun);
+		ALBEDO = col * (rl_lite_amb.rgb + rl_lite_sun_col.rgb * v_sun) + lit;
 	}
 }

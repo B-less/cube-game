@@ -4,8 +4,11 @@ extends Node3D
 ## on background threads and added one per frame, so driving never stops to load.
 
 const CHUNK := WorldMap.CHUNK
+const NEAR := {"stall": 130.0, "kiosk": 130.0, "vendor": 90.0, "wallbox": 110.0, "lamp": 210.0, "pool": 170.0} # how far away small things show
 
 var map := WorldMap.new()
+var core := TheCore.new()
+var traffic := SkyTraffic.new()
 var look: Look
 var focus := Vector3.ZERO
 
@@ -15,6 +18,8 @@ var _done: Array = []
 var _lock := Mutex.new()
 var _plants := {}
 var _parked: Mesh
+var _models := {} # the pieces of the city kit, by name
+var _kits := {} # the same pieces in a district's colour
 var _sea: MeshInstance3D
 var _sun_dir := Vector3.DOWN
 
@@ -28,6 +33,15 @@ func setup(p_look: Look, seed_value: int) -> void:
 	_parked = (car.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
 	car.free()
 	_far_view()
+	add_child(core)
+	core.setup(map, look, kit("core_block", "neon_lime"))
+	add_child(traffic)
+	traffic.setup(self)
+	var slim := func(q: int) -> void: # lighter sky on slow phones
+		core.use(kit("core_block_low" if q < 2 else "core_block", "neon_lime"))
+		traffic.thin(q == 0)
+	slim.call(look.quality)
+	look.quality_changed.connect(slim)
 	look.quality_changed.connect(func(_q: int) -> void: refresh())
 
 
@@ -282,6 +296,26 @@ func _show(key: Vector2i, surfaces: Dictionary, shade: Image) -> Node3D:
 			continue
 		for part: Array in _plants[kind]:
 			root.add_child(_many(part[0], c.plants[kind], look.mats[part[1]], kind != "tuft"))
+	for id: String in map.props.get(key, {}):
+		var part := id.split("|")
+		if look.quality == 0 and part[0] == "wallbox":
+			continue
+		var node := _many(kit(part[0], part[1]), map.props[key][id], null, not part[0] in ["pool", "wallbox"])
+		node.visibility_range_end = NEAR.get(part[0], 0.0) * (0.6 if look.quality == 0 else 1.0)
+		root.add_child(node)
+	for t: Dictionary in map.signs.get(key, []):
+		var text := Label3D.new()
+		text.font = Hud.FONT
+		text.text = t.text
+		text.font_size = 64
+		text.pixel_size = t.high / 64.0
+		text.outline_size = 0
+		text.double_sided = false
+		text.modulate = (look.mats[t.neon].emission as Color).lerp(Color.WHITE, 0.55)
+		text.position = t.at
+		text.rotation.y = t.yaw
+		text.visibility_range_end = t.far * (0.6 if look.quality == 0 else 1.0)
+		root.add_child(text)
 	var cars := map.parked.filter(func(t: Transform3D) -> bool: return map.chunk_at(t.origin.x, t.origin.z) == key)
 	for t: Transform3D in cars:
 		var mi := MeshInstance3D.new()
@@ -292,6 +326,74 @@ func _show(key: Vector2i, surfaces: Dictionary, shade: Image) -> Node3D:
 				mi.set_surface_override_material(i, look.mats["car%d" % (absi(int(t.origin.x * 7.0 + t.origin.z)) % 3)])
 		root.add_child(mi)
 	return root
+
+
+## A model from assets/city/city_kit.glb with its lights in the given colour.
+func kit(kind: String, neon: String) -> Mesh:
+	var id := kind + "|" + neon
+	if _kits.has(id):
+		return _kits[id]
+	if kind == "pool":
+		var disc := PlaneMesh.new()
+		disc.size = Vector2.ONE
+		disc.material = look.mats["pool_" + neon]
+		_kits[id] = disc
+		return disc
+	if _models.is_empty():
+		var scene: Node = (load("res://assets/city/city_kit.glb") as PackedScene).instantiate()
+		for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_models[String(mi.name)] = _lean(mi.mesh)
+		scene.free()
+	var mesh: Mesh = _models[kind].duplicate()
+	for i in mesh.get_surface_count():
+		if mesh.surface_get_material(i).resource_name == "neon":
+			mesh.surface_set_material(i, look.mats[neon])
+	_kits[id] = mesh
+	return mesh
+
+
+## Joins a model's materials into three at most: painted, glowing and "neon".
+## Each material costs the phone one more thing to draw.
+func _lean(from: Mesh) -> Mesh:
+	var to := ArrayMesh.new()
+	for group: String in ["painted", "glowing", "neon"]:
+		var v := PackedVector3Array()
+		var n := PackedVector3Array()
+		var c := PackedColorArray()
+		var ix := PackedInt32Array()
+		for i in from.get_surface_count():
+			var m: StandardMaterial3D = from.surface_get_material(i)
+			if group != ("neon" if m.resource_name == "neon" else "glowing" if m.emission_enabled else "painted"):
+				continue
+			var a := from.surface_get_arrays(i)
+			var base := v.size()
+			v.append_array(a[Mesh.ARRAY_VERTEX])
+			n.append_array(a[Mesh.ARRAY_NORMAL])
+			var tint := PackedColorArray()
+			tint.resize((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+			tint.fill(m.albedo_color)
+			c.append_array(tint)
+			for k: int in a[Mesh.ARRAY_INDEX]:
+				ix.append(base + k)
+		if v.is_empty():
+			continue
+		var out := []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = v
+		out[Mesh.ARRAY_NORMAL] = n
+		out[Mesh.ARRAY_COLOR] = c
+		out[Mesh.ARRAY_INDEX] = ix
+		to.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+		var mat := StandardMaterial3D.new()
+		mat.resource_name = group
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 0.45
+		mat.metallic = 0.35
+		if group == "glowing":
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_color = Color(1.3, 1.3, 1.3)
+		to.surface_set_material(to.get_surface_count() - 1, mat)
+	return to
 
 
 func _many(mesh: Mesh, spots: Array, mat: Material, shadow: bool) -> MultiMeshInstance3D:
@@ -329,6 +431,9 @@ func _far_view() -> void:
 				land.i.append(base + i)
 	_surface(mesh, land)
 	mesh.surface_set_material(1, look.mats["grass"])
+	for neon: String in map.crowns:
+		_surface(mesh, _boxes(map.crowns[neon]))
+		mesh.surface_set_material(mesh.get_surface_count() - 1, look.mats[neon])
 	var far := MeshInstance3D.new()
 	far.mesh = mesh
 	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -25,6 +25,9 @@ var _macro: NoiseTexture2D
 var _bump: NoiseTexture2D
 
 
+var _glow: GradientTexture2D
+
+
 func _ready() -> void:
 	_fine = _noise(11, 0.022, 5, false)
 	_macro = _noise(73, 0.006, 3, false)
@@ -82,7 +85,7 @@ func _plain(id: String, color: Color, rough: float, metal := 0.0, glow := 0.0) -
 func _make_materials() -> void:
 	var worn := Color(0.35, 0.33, 0.31)
 	_surface("road", 1, Color(0.25, 0.25, 0.26), Color(0.20, 0.20, 0.21), {
-		"roughness_base": 0.92, "bump_strength": 0.3, "puddle_amount": 0.05, "dirt_amount": 0.0, "tex_scale": 0.45})
+		"roughness_base": 0.92, "bump_strength": 0.3, "puddle_amount": 0.30, "dirt_amount": 0.0, "tex_scale": 0.45})
 	_surface("asphalt", 1, Color(0.33, 0.33, 0.34), Color(0.27, 0.27, 0.28), {
 		"roughness_base": 0.92, "bump_strength": 0.28, "puddle_amount": 0.07, "dirt_amount": 0.0, "tex_scale": 0.45})
 	_surface("pavement", 0, Color(0.56, 0.55, 0.52), Color(0.47, 0.46, 0.43), {
@@ -106,6 +109,7 @@ func _make_materials() -> void:
 		"plaster": [7, Color(0.78, 0.74, 0.64), Color(0.70, 0.66, 0.56), Color(0.55, 0.40, 0.30), 0.35, Color(0.12, 0.18, 0.28)],
 		"ochre": [7, Color(0.74, 0.56, 0.34), Color(0.66, 0.49, 0.29), Color(0.62, 0.58, 0.50), 0.35, Color(0.18, 0.12, 0.10)],
 		"blue": [7, Color(0.50, 0.60, 0.66), Color(0.44, 0.53, 0.58), Color(0.70, 0.68, 0.62), 0.35, Color(0.32, 0.24, 0.10)],
+		"panel": [2, Color(0.17, 0.19, 0.25), Color(0.13, 0.15, 0.20), Color(0.42, 0.46, 0.54), 0.3, Color(0.10, 0.30, 0.34)],
 		"slab": [0, Color(0.62, 0.61, 0.58), Color(0.54, 0.53, 0.50), Color(0.45, 0.44, 0.42), 0.6, Color(0.14, 0.15, 0.17)],
 	}
 	for id: String in walls:
@@ -138,12 +142,24 @@ func _make_materials() -> void:
 	_plain("paint", Color(0.82, 0.80, 0.72), 0.75)
 	_plain("paint_yellow", Color(0.85, 0.64, 0.18), 0.75)
 	_plain("lamp", Color(1.0, 0.86, 0.62), 0.5, 0.0, 2.2)
+	for n: Array in [["neon_lime", Color(0.55, 1.0, 0.08)], ["neon_aqua", Color(0.05, 0.85, 1.0)], ["neon_orange", Color(1.0, 0.36, 0.04)], ["neon_pink", Color(1.0, 0.12, 0.50)], ["neon_violet", Color(0.45, 0.25, 1.0)]]:
+		var tube := _plain(n[0], n[1], 0.6, 0.0, 1.25)
+		tube.albedo_color = (n[1] as Color).darkened(0.7) # keeps the colour deep in sunlight
 	_plain("rubber", Color(0.05, 0.05, 0.055), 0.85)
 	_plain("bark", Color(0.30, 0.22, 0.15), 0.95)
 	_plain("car0", Color(0.55, 0.12, 0.10), 0.3, 0.5)
 	_plain("car1", Color(0.75, 0.76, 0.78), 0.3, 0.5)
 	_plain("car2", Color(0.12, 0.20, 0.32), 0.3, 0.5)
 	_plain("cube", Color(0.78, 1.0, 0.24), 0.4, 0.0, 1.6)
+	for n: String in ["neon_lime", "neon_aqua", "neon_orange", "neon_pink", "neon_violet"]:
+		var pool := StandardMaterial3D.new() # the light a lamp throws on the street
+		pool.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pool.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		pool.disable_fog = true
+		pool.albedo_color = (mats[n].emission as Color) * 0.55
+		pool.albedo_texture = _round_glow()
+		mats["pool_" + n] = pool
 	var shade := _plain("shade", Color(0.03, 0.03, 0.06, 0.46), 1.0)
 	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -163,15 +179,31 @@ func _make_materials() -> void:
 	mats["sea"] = sea
 
 
+func _round_glow() -> GradientTexture2D:
+	if _glow == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1))
+		g.set_color(1, Color(0, 0, 0))
+		g.add_point(0.45, Color(0.32, 0.32, 0.32))
+		_glow = GradientTexture2D.new()
+		_glow.gradient = g
+		_glow.fill = GradientTexture2D.FILL_RADIAL
+		_glow.fill_from = Vector2(0.5, 0.5)
+		_glow.fill_to = Vector2(1.0, 0.5)
+		_glow.width = 64
+		_glow.height = 64
+	return _glow
+
+
 func _make_light() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := ProceduralSkyMaterial.new()
-	sky.sky_top_color = Color(0.20, 0.36, 0.62)
-	sky.sky_horizon_color = Color(0.95, 0.70, 0.50)
-	sky.sky_curve = 0.12
-	sky.ground_bottom_color = Color(0.42, 0.38, 0.35)
-	sky.ground_horizon_color = Color(0.80, 0.64, 0.51)
+	sky.sky_top_color = Color(0.055, 0.075, 0.23)
+	sky.sky_horizon_color = Color(0.86, 0.36, 0.50)
+	sky.sky_curve = 0.16
+	sky.ground_bottom_color = Color(0.16, 0.13, 0.24)
+	sky.ground_horizon_color = Color(0.55, 0.28, 0.44)
 	sky.sun_angle_max = 22.0
 	sky.sun_curve = 0.06
 	env.sky = Sky.new()
@@ -179,11 +211,11 @@ func _make_light() -> void:
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.15
-	env.glow_intensity = 0.55
+	env.glow_intensity = 0.75
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.80, 0.68, 0.58)
+	env.fog_light_color = Color(0.32, 0.24, 0.46)
 	env.fog_sky_affect = 0.2
 	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 1.06
@@ -192,8 +224,8 @@ func _make_light() -> void:
 	add_child(holder)
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-24.0, 128.0, 0.0)
-	sun.light_color = Color(1.0, 0.82, 0.63)
-	sun.light_energy = 2.1
+	sun.light_color = Color(1.0, 0.70, 0.56)
+	sun.light_energy = 1.35
 	sun.shadow_blur = 1.4
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
@@ -213,9 +245,10 @@ func set_quality(level: int, save := true) -> void:
 	env.fog_sun_scatter = 0.0 if low else 0.35
 	env.glow_enabled = not low
 	env.adjustment_enabled = not low
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if low else Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color = Color(0.60, 0.57, 0.60)
-	env.ambient_light_energy = 0.8 if low else 0.9
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_sky_contribution = 0.0
+	env.ambient_light_color = Color(0.46, 0.45, 0.64)
+	env.ambient_light_energy = 0.95 if low else 1.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if low else Environment.REFLECTION_SOURCE_SKY
 	sun.shadow_enabled = not low
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if quality < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
