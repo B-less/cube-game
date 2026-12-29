@@ -69,11 +69,11 @@ func play(id: String, db := 0.0, pitch := 1.0) -> void:
 	p.play()
 
 
-func motor(on: bool, speed: float, gas: float, dt: float) -> void:
+func motor(on: bool, speed: float, gas: float, dt: float, note := 1.0) -> void:
 	if on and not _engine.playing:
 		_engine.play()
 		_wind.play()
 	var gear := fmod(speed / 46.0 * 4.0, 1.0)
-	_engine.pitch_scale = lerpf(_engine.pitch_scale, 0.8 + gear * 0.9 + speed * 0.014, 1.0 - exp(-12.0 * dt))
+	_engine.pitch_scale = lerpf(_engine.pitch_scale, (0.8 + gear * 0.9 + speed * 0.014) * note, 1.0 - exp(-12.0 * dt))
 	_engine.volume_db = lerpf(_engine.volume_db, (-15.0 + gas * 6.0) if on else -60.0, 1.0 - exp(-8.0 * dt))
 	_wind.volume_db = lerpf(_wind.volume_db, (-40.0 + minf(speed, 46.0) * 0.5) if on else -60.0, 1.0 - exp(-4.0 * dt))

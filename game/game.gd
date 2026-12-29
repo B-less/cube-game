@@ -1,5 +1,5 @@
 extends Node3D
-## The cube game: run, throw, catch the car while it builds itself, drive, fold.
+## The cube game: pick a cube, run, throw it, catch what it builds, ride it, fold it.
 
 enum Me { FOOT, LEAP, DRIVE }
 enum It { POCKET, WIND, AIR, READY, ROOF, DRIVE, FOLD }
@@ -9,8 +9,11 @@ const RUN := 8.2
 
 var look := Look.new()
 var world := World.new()
-var car := Car.new()
-var body := CarPhysics.new()
+var kind := "car"
+var car: Vehicle # what the cube is right now
+var body: Variant # its physics: car, bike, glider or robot, all with the same functions
+var bridge := Bridge.new()
+var garage := {} # kind -> [Vehicle, physics]
 var runner := Runner.new()
 var sounds := Sounds.new()
 var hud := Hud.new()
@@ -36,9 +39,11 @@ var landed := false
 var fold_from := Transform3D.IDENTITY
 var fold_vel := Vector3.ZERO
 var threw := 0.0
-var best := INF
+var best := {} # quickest catch for each vehicle
 var time := 0.0
 var slow := 1.0
+var hop := false # the robot should jump
+var stomp := 0.0
 # camera
 var cam_yaw := 0.0
 var cam_pitch := 0.2
@@ -63,8 +68,17 @@ func _ready() -> void:
 	add_child(look)
 	add_child(world)
 	world.setup(look, 1)
-	body.setup(world.map)
-	add_child(car)
+	for id: String in Vehicle.KINDS:
+		var v := Vehicle.new(id)
+		var b: Variant = {"glider": GliderPhysics, "robot": RobotPhysics}.get(id, CarPhysics).new()
+		b.setup(world.map)
+		if id == "bike":
+			b.make_bike()
+		add_child(v)
+		garage[id] = [v, b]
+	car = garage["car"][0]
+	body = garage["car"][1]
+	add_child(bridge)
 	add_child(runner)
 	add_child(sounds)
 	add_child(cam)
@@ -81,6 +95,7 @@ func _ready() -> void:
 	hud.tapped.connect(fold)
 	hud.jumped.connect(_jump)
 	hud.reset_pressed.connect(restart)
+	hud.picked.connect(pick)
 	hud.quality_pressed.connect(func() -> void:
 		look.set_quality((look.quality + 1) % 3)
 		hud.say(Look.NAMES[look.quality] + " graphics", "", 1.4))
@@ -101,10 +116,32 @@ func restart() -> void:
 	cam_yaw = yaw
 	cam_at = pos + Vector3.UP * 1.4
 	car.show_at(0.0)
+	_clear_bridge()
 	hud.clock = ""
 
 
 # ================================================================ actions
+func pick(id: String) -> void:
+	if id == kind:
+		return
+	if it != It.POCKET:
+		hud.say("Fold it first", "Then choose another cube", 1.6)
+		return
+	kind = id
+	hud.kind = id
+	if id != "bridge":
+		car = garage[id][0]
+		body = garage[id][1]
+	(look.mats["cube"] as StandardMaterial3D).albedo_color = hud.COLORS[id]
+	(look.mats["cube"] as StandardMaterial3D).emission = hud.COLORS[id]
+	sounds.play("catch", -10.0, 1.3)
+	hud.say({"car": "Car", "bike": "Bike", "glider": "Glider", "robot": "Giant robot", "bridge": "Bridge"}[id], {
+		"car": "Fast, and strong on ramps", "bike": "Quick to form, turns in tight streets",
+		"glider": "Throw it after you jump off a roof, or take off from the ground",
+		"robot": "Takes 6 seconds to form. It steps over cars and jumps high",
+		"bridge": "Stand at a roof edge, face the gap and throw"}[id], 3.2)
+
+
 func _shot(power: float, turn: float) -> Dictionary:
 	return {"yaw": cam_yaw - turn, "from": _hand() + Vector3.UP * 0.35, "power": power, "run": Vector3(vel.x, 0, vel.z)}
 
@@ -114,7 +151,7 @@ func _throw(power: float, turn: float) -> void:
 		return
 	it = It.WIND
 	it_t = 0.0
-	aim = Vector2(power, turn)
+	aim = Vector2(minf(power, 0.92) if kind in ["glider", "robot", "bridge"] else power, turn)
 	yaw = cam_yaw - turn
 	runner.play("throw")
 	sounds.play("throw", -4.0)
@@ -122,6 +159,9 @@ func _throw(power: float, turn: float) -> void:
 
 func _launch() -> void:
 	var s := _shot(aim.x, aim.y)
+	if kind == "bridge":
+		_lay_bridge(s.yaw)
+		return
 	body.throw_from(s.from, s.yaw, s.power, s.run)
 	it = It.AIR
 	it_t = 0.0
@@ -132,7 +172,49 @@ func _launch() -> void:
 	threw = time
 
 
+## Joins the marked roof edges when one is close, or runs straight ahead when not.
+func _lay_bridge(way: float) -> void:
+	var f := Vector3(sin(way), 0, cos(way))
+	var a := pos + f * 0.8
+	var b := pos + f * 15.0
+	var closest := 11.0
+	for g in world.map.gaps:
+		for ends: Array in [[g.a, g.b], [g.b, g.a]]:
+			var from: Vector3 = ends[0]
+			var to: Vector3 = ends[1]
+			var gap := Vector2(from.x - pos.x, from.z - pos.z).length()
+			if gap < closest and absf(from.y - pos.y) < 1.5 and (to - from).normalized().dot(f) > 0.5:
+				closest = gap
+				var over := _flat(to - from)
+				a = from - over * 1.2
+				b = to + over * 1.2
+	if closest == 11.0:
+		var far := world.map.floor_at(b.x, b.z, pos.y + 2.5)
+		b.y = far if absf(far - pos.y) < 2.5 else pos.y
+	a.y += 0.10
+	b.y += 0.10
+	bridge.lay(a, b)
+	var run := Vector2(b.x - a.x, b.z - a.z)
+	world.map.bridge = {"a": a, "b": b, "width": Bridge.WIDTH, "run": run, "length2": run.length_squared()}
+	it = It.AIR
+	it_t = 0.0
+	clicks = 0
+	threw = time
+
+
+func _on_bridge() -> bool:
+	return absf(world.map.bridge_top(pos.x, pos.z) - pos.y) < 1.2
+
+
+func _clear_bridge() -> void:
+	world.map.bridge = {}
+	bridge.show_at(0.0, Vector3.ZERO)
+
+
 func _jump() -> void:
+	if me == Me.DRIVE and kind == "robot":
+		hop = true
+		return
 	if me == Me.FOOT and _on_ground():
 		vel.y = 6.2
 		sounds.play("step", 0.0, 0.8)
@@ -140,7 +222,35 @@ func _jump() -> void:
 
 func fold() -> void:
 	fold_vel = Vector3.ZERO
-	if me == Me.DRIVE:
+	if kind == "bridge":
+		if it != It.READY:
+			return
+		if _on_bridge():
+			hud.say("Step off first", "It stays solid while you are on it", 1.6)
+			return
+		it = It.FOLD
+		it_t = 0.0
+		clicks = 24
+		sounds.play("fold", -4.0)
+		return
+	if me == Me.DRIVE and kind != "car":
+		var f := _flat(body.rot.z)
+		me = Me.FOOT
+		me_t = 0.0
+		match kind:
+			"bike":
+				pos = body.pos + _flat(body.rot.x) * 0.9
+				vel = f * clampf(body.vel.dot(f) * 0.6, -3.0, 12.0) + Vector3.UP * 4.6
+				fold_vel = body.vel * 0.9
+			"glider": # let go and fall, with the speed it had
+				pos = body.pos - Vector3.UP * 0.5
+				vel = Vector3(body.vel.x, clampf(body.vel.y, -6.0, 6.0) + 2.0, body.vel.z)
+			"robot":
+				pos = body.pos + body.rot * Vector3(0, 4.6, 2.6)
+				vel = f * 4.0 + Vector3.UP * 4.0
+		yaw = atan2(f.x, f.z)
+		flip = 0.001 if kind != "glider" else 0.0
+	elif me == Me.DRIVE:
 		var f := _flat(body.rot.z)
 		var left := _flat(body.rot.x)
 		me = Me.FOOT
@@ -164,8 +274,10 @@ func fold() -> void:
 func _get_in() -> void:
 	me = Me.LEAP
 	me_t = 0.0
-	var local := body.rot.transposed() * (pos - body.pos)
+	var local: Vector3 = body.rot.transposed() * (pos - body.pos)
 	side = -1.0 if local.x < -0.25 else 1.0
+	if kind != "car":
+		side = 1.0
 	leap_from = pos
 	mid_air = not landed or car.formed < 1.0
 
@@ -175,17 +287,26 @@ func _seated() -> void:
 	me_t = 0.0
 	it = It.DRIVE
 	car.formed = 1.0
-	var f := body.rot.z
-	var go := 26.0 if mid_air else 12.0
-	body.vel += f * maxf(0.0, go - body.vel.dot(f))
+	var f: Vector3 = body.rot.z
+	match kind:
+		"car", "bike":
+			var go := 26.0 if mid_air else 12.0
+			body.vel += f * maxf(0.0, go - body.vel.dot(f))
+		"glider":
+			var low: bool = body.pos.y - world.map.floor_at(body.pos.x, body.pos.z, body.pos.y) < 3.5
+			body.launch(low)
+			if low:
+				hud.say("Take off", "Stick down to climb, up to dive", 2.6)
 	shake = 0.35
+	if kind == "glider" and not mid_air:
+		return
 	var took := time - threw
 	if mid_air:
-		hud.say("Caught in mid-air", "%.2f seconds from throw to wheel" % took)
-	elif took < best:
-		hud.say("New best", "%.2f seconds from throw to wheel" % took)
-	best = minf(best, took)
-	hud.clock = "Best catch %.2f s" % best
+		hud.say("Caught in mid-air", "%.2f seconds after the throw" % took)
+	elif took < best.get(kind, INF):
+		hud.say("New best", "%.2f seconds after the throw" % took)
+	best[kind] = minf(best.get(kind, INF), took)
+	hud.clock = "Best %s catch %.2f s" % [kind, best[kind]]
 
 
 # ================================================================ every frame
@@ -198,7 +319,7 @@ func _process(real: float) -> void:
 	var want := 1.0
 	if hud.aiming:
 		want = 0.45
-	elif it == It.AIR and it_t > 0.2 and it_t < 0.62:
+	elif it == It.AIR and it_t > 0.2 and it_t < 0.62 and kind in ["car", "bike"]:
 		want = 0.40
 	slow = lerpf(slow, want, 1.0 - exp(-12.0 * real))
 	var dt := real * slow
@@ -207,6 +328,7 @@ func _process(real: float) -> void:
 	it_t += dt
 	_move_me(dt)
 	_move_it(dt)
+	_place_runner(dt)
 	_draw_cube(dt)
 	_draw_aim()
 	_camera(real)
@@ -216,8 +338,9 @@ func _process(real: float) -> void:
 	hud.yaw = cam_yaw
 	hud.driving = me == Me.DRIVE
 	hud.can_throw = it == It.POCKET
+	hud.pilot = kind if me == Me.DRIVE else ""
 	hud.speed = body.vel.length()
-	sounds.motor(me == Me.DRIVE, body.vel.length(), maxf(0.0, hud.stick.y), real)
+	sounds.motor(me == Me.DRIVE and kind != "robot", body.vel.length(), maxf(0.0, hud.stick.y), real, {"bike": 1.45, "glider": 0.62}.get(kind, 1.0))
 
 
 func _keys(dt: float) -> void: # for playing on a computer
@@ -244,6 +367,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_SPACE when e.pressed: _jump()
 		KEY_R when e.pressed: restart()
 		KEY_G when e.pressed: hud.quality_pressed.emit()
+		KEY_1 when e.pressed: pick("car")
+		KEY_2 when e.pressed: pick("bike")
+		KEY_3 when e.pressed: pick("glider")
+		KEY_4 when e.pressed: pick("robot")
+		KEY_5 when e.pressed: pick("bridge")
 
 
 func _flat(v: Vector3) -> Vector3:
@@ -312,24 +440,48 @@ func _move_me(dt: float) -> void:
 		if step_t > 1.9 and not air:
 			step_t = 0.0
 			sounds.play("step", -12.0, randf_range(0.85, 1.15))
-		var gap := Vector2(body.pos.x - pos.x, body.pos.z - pos.z).length()
-		var level := absf(body.pos.y - 0.57 - pos.y)
-		if (it == It.AIR and not body.tumbling and car.formed > 0.66 and level < 1.8 and gap < 3.7) or (it == It.READY and gap < 3.0 and level < 1.4):
-			_get_in()
+		if kind != "bridge":
+			var gap := Vector2(body.pos.x - pos.x, body.pos.z - pos.z).length()
+			var level := absf(body.pos.y - body.lift - pos.y)
+			var done := car.formed >= 1.0 or kind != "robot"
+			if (it == It.AIR and not body.tumbling and car.formed > 0.66 and level < (4.0 if kind == "glider" else 1.8) and gap < car.info.catch) \
+					or (it == It.READY and done and car.formed > 0.6 and gap < car.info.near and level < 1.6):
+				_get_in()
 	elif me == Me.LEAP:
-		var k := minf(1.0, me_t / 0.46)
+		var k := minf(1.0, me_t / car.info.leap)
 		var e := 2.0 * k * k if k < 0.5 else 1.0 - 2.0 * (1.0 - k) * (1.0 - k)
-		var seat := body.pos + body.rot * Vector3(0.40, -0.42, -0.36)
-		var over := body.pos + body.rot * Vector3(side * 2.0, 0.55, -0.1)
+		var base: Vector3 = body.pos - body.rot.y * body.lift
+		var seat: Vector3 = base + body.rot * car.info.seat
+		var over: Vector3 = base + body.rot * (car.info.over * Vector3(side, 1, 1))
 		pos = leap_from.lerp(over, e).lerp(over.lerp(seat, e), e) + Vector3.UP * sin(e * PI) * 0.35
 		yaw = lerp_angle(yaw, atan2(body.rot.z.x, body.rot.z.z), 1.0 - exp(-13.0 * dt))
 		if k >= 1.0:
 			_seated()
+
+
+## Puts the body where it belongs, once the vehicle has moved this frame.
+func _place_runner(dt: float) -> void:
+	if me != Me.DRIVE or kind != "bike":
+		runner.grip(false, dt)
 	if me == Me.DRIVE:
-		runner.transform = car.transform * Transform3D(Basis.IDENTITY, Vector3(0.40, -0.10, -0.34))
-		runner.scale = Vector3.ONE * 0.86
-		runner.visible = car.door.x > 0.0 or car.door.y > 0.0 # nobody can see in once the door is shut
-		runner.move(0.0, false, true, dt)
+		match kind:
+			"car":
+				runner.transform = car.transform * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.86), Vector3(0.40, -0.10, -0.34))
+				runner.visible = car.door.x > 0.0 or car.door.y > 0.0 # nobody can see in once the door is shut
+			"bike":
+				runner.transform = car.transform * Transform3D(Basis.IDENTITY, car.info.seat)
+				var grips: Array[Vector3] = []
+				var pegs: Array[Vector3] = []
+				for hand: float in [1.0, -1.0]:
+					grips.append(car.bars * Vector3(hand * 0.33, 0.937, 0.36) - car.info.seat)
+					pegs.append(Vector3(hand * 0.21, 0.51, -0.31) - car.info.seat)
+				runner.grip(true, dt, grips, pegs)
+			"glider": # lying in the cradle, head first
+				runner.transform = car.transform * Transform3D(Basis(Vector3.RIGHT, 1.45), Vector3(0, 0.78, -0.92))
+			"robot":
+				runner.visible = me_t < 0.1
+				runner.transform = car.transform * Transform3D(Basis.IDENTITY, car.info.seat)
+		runner.move(0.0, false, kind != "glider", dt)
 	else:
 		runner.visible = true
 		var tilt := Basis.IDENTITY
@@ -337,10 +489,13 @@ func _move_me(dt: float) -> void:
 			tilt = Basis(Vector3.RIGHT, smoothstep(0.0, 1.0, flip) * TAU)
 		var b := Basis(Vector3.UP, yaw) * tilt
 		runner.transform = Transform3D(b, pos + Vector3.UP * 0.95 - b * Vector3(0, 0.95, 0))
-		runner.move(Vector2(vel.x, vel.z).length() if me == Me.FOOT else 0.0, me == Me.LEAP or pos.y > world.map.floor_at(pos.x, pos.z, pos.y + 0.6) + 0.35, me == Me.LEAP and me_t > 0.2, dt)
+		runner.move(Vector2(vel.x, vel.z).length() if me == Me.FOOT else 0.0, me == Me.LEAP or pos.y > world.map.floor_at(pos.x, pos.z, pos.y + 0.6) + 0.35, me == Me.LEAP and me_t > 0.2 and kind != "glider", dt)
 
 
 func _move_it(dt: float) -> void:
+	if kind == "bridge" and it != It.WIND:
+		_move_bridge(dt)
+		return
 	match it:
 		It.WIND:
 			if it_t > 0.13:
@@ -353,24 +508,26 @@ func _move_it(dt: float) -> void:
 			return
 	var control := {}
 	if me == Me.DRIVE:
-		var ahead := body.vel.dot(body.rot.z)
+		var ahead: float = body.vel.dot(body.rot.z)
 		var s := hud.stick
 		var gas := s.y
 		if s.y > -0.25 and s.length() > 0.2:
 			gas = maxf(0.6, s.y)
-		control = {"throttle": gas if gas > 0.0 or ahead < 1.0 else 0.0, "brake": -gas if gas < -0.2 and ahead > 1.0 else 0.0, "steer": s.x}
+		control = {"throttle": gas if gas > 0.0 or ahead < 1.0 else 0.0, "brake": -gas if gas < -0.2 and ahead > 1.0 else 0.0, "steer": s.x,
+			"stick": s.y, "way": Basis(Vector3.UP, cam_yaw) * Vector3(-s.x, 0, s.y), "jump": hop}
+		hop = false
 	elif it != It.AIR:
 		control = {"brake": 0.35}
-	var fall := body.vel.y
+	var fall: float = body.vel.y
 	body.step(dt, control)
 	if it == It.AIR or car.formed < 1.0:
-		if it_t > 0.24 or it != It.AIR:
+		if it_t > (0.10 if kind == "glider" else 0.24) or it != It.AIR:
 			if car.formed == 0.0:
 				_spark(body.pos, 1.0)
 				sounds.play("burst")
 				Input.vibrate_handheld(18)
 				shake = 0.25
-			car.formed = minf(1.0, car.formed + dt / Car.FORM_TIME)
+			car.formed = minf(1.0, car.formed + dt / car.info.time)
 			var c := int(car.formed * 24.0)
 			if c > clicks:
 				clicks = c
@@ -379,7 +536,8 @@ func _move_it(dt: float) -> void:
 					_spark(body.pos + body.rot * Vector3(randf_range(-1, 1), 0.2, randf_range(-2, 2)), 0.35)
 				if car.formed >= 1.0:
 					sounds.play("lock", -2.0)
-					body.vel.y -= 0.4
+					if kind == "car":
+						body.vel.y -= 0.4
 	if it == It.AIR and body.grounded >= 2:
 		landed = true
 		it = It.READY
@@ -393,7 +551,14 @@ func _move_it(dt: float) -> void:
 		hud.say("Too hard, it’s on its roof", "Fold it and throw a little softer")
 	elif it == It.AIR and it_t > 6.0:
 		it = It.ROOF if body.rot.y.y < 0.3 else It.READY
-	if it == It.DRIVE and fall < -7.0 and body.vel.y > fall + 5.0:
+	if it == It.DRIVE and kind == "robot":
+		_stomp()
+	if it == It.DRIVE and kind == "glider" and (body.crashed or not body.flying) and me_t > 0.6:
+		if body.crashed:
+			hud.say("Too close", "It folded itself")
+		fold()
+		return
+	if it == It.DRIVE and kind != "robot" and fall < -7.0 and body.vel.y > fall + 5.0:
 		sounds.play("land", -2.0)
 		shake = 0.4
 		punch = 1.0
@@ -415,13 +580,54 @@ func _out_of_water() -> void:
 	hud.say("Back on dry land", "The cube came back to you")
 
 
+## Each footstep of the robot is heard and felt.
+func _stomp() -> void:
+	var steps: float = floorf(body.walk / 3.3)
+	if steps != stomp:
+		stomp = steps
+		sounds.play("land", -5.0, 0.72)
+		shake = maxf(shake, 0.26)
+	if body.landed_hard > 0.0:
+		sounds.play("burst", 0.0, 0.7)
+		shake = 0.6
+		punch = 1.0
+		_spark(body.pos + Vector3.UP * 0.3, 1.0)
+		Input.vibrate_handheld(40)
+
+
+func _move_bridge(dt: float) -> void:
+	match it:
+		It.AIR:
+			bridge.show_at(minf(1.0, bridge.formed + dt / bridge.time), runner.hand())
+			if bridge.formed >= 1.0:
+				it = It.READY
+				sounds.play("lock", -2.0)
+				shake = 0.2
+		It.FOLD:
+			bridge.show_at(maxf(0.0, bridge.formed - dt / 0.8), runner.hand())
+			if bridge.formed <= 0.0:
+				_clear_bridge()
+				it = It.POCKET
+				sounds.play("catch", -4.0)
+				_spark(runner.hand(), 0.3)
+		It.READY:
+			if pos.distance_to(world.map.bridge.a) > 90.0:
+				fold() # left behind: it comes home
+	var c := int(bridge.formed * bridge.length / 2.0)
+	if c != clicks and it != It.POCKET:
+		clicks = c
+		sounds.play("click", -6.0, 0.7 + c * 0.05)
+
+
 func _doors(dt: float) -> void:
-	var gap := body.pos.distance_to(pos)
-	var local := (body.rot.transposed() * (pos - body.pos)).x
+	if kind != "car":
+		return
+	var gap: float = body.pos.distance_to(pos)
+	var local: float = (body.rot.transposed() * (pos - body.pos)).x
 	var near := -1.0 if local < -0.25 else 1.0
 	for i in 2:
 		var s := 1.0 if i == 0 else -1.0
-		var open := (me == Me.FOOT and (it == It.READY or it == It.AIR) and not body.tumbling and car.formed > 0.8 and gap < 8.5 and near == s) or (me == Me.LEAP and side == s)
+		var open = (me == Me.FOOT and (it == It.READY or it == It.AIR) and not body.tumbling and car.formed > 0.8 and gap < 8.5 and near == s) or (me == Me.LEAP and side == s)
 		var was := car.door[i]
 		car.door[i] = lerpf(was, 1.0, 1.0 - exp(-11.0 * dt)) if open else maxf(0.0, was - dt * 4.4)
 		if was > 0.0 and car.door[i] == 0.0 and me == Me.DRIVE:
@@ -440,6 +646,8 @@ func _fold_up(dt: float) -> void:
 	if c < clicks:
 		clicks = c
 		sounds.play("click", -9.0, 1.4 - (24 - c) * 0.02)
+	if kind == "robot": # too big to fly home whole, it sinks as it folds
+		fold_from.origin.y -= dt * 0.4
 	car.transform = fold_from
 	car.show_at(car.formed)
 	if k >= 1.0:
@@ -473,6 +681,9 @@ func _make_cube() -> void:
 
 func _draw_cube(dt: float) -> void:
 	var hand := runner.hand()
+	if kind == "bridge" and it != It.POCKET and it != It.WIND:
+		_cube.visible = false
+		return
 	match it:
 		It.POCKET, It.WIND:
 			_cube.visible = me == Me.FOOT
@@ -528,9 +739,13 @@ func _draw_aim() -> void:
 	if not on:
 		return
 	var s := _shot(hud.power, hud.side)
+	if kind == "bridge": # nothing flies: the marked edges show where it goes
+		_arc.visible = false
+		_mark.visible = false
+		return
 	var ghost := CarPhysics.new()
 	ghost.setup(world.map)
-	ghost.throw_from(s.from, s.yaw, minf(s.power, 0.92), s.run)
+	ghost.throw_from(s.from, s.yaw, s.power if kind == "bike" or kind == "car" else minf(s.power, 0.92), s.run)
 	var p := ghost.pos
 	var v := ghost.vel
 	var n := 0
@@ -543,7 +758,7 @@ func _draw_aim() -> void:
 			_arc.multimesh.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3.ONE * (1.1 - n * 0.018)), p))
 			n += 1
 	_arc.multimesh.visible_instance_count = n
-	var color := Color(1.0, 0.34, 0.24) if s.power > 0.93 else Color(0.78, 1.0, 0.24)
+	var color: Color = Color(1.0, 0.34, 0.24) if s.power > 0.93 and kind in ["car", "bike"] else hud.COLORS[kind]
 	(_arc.material_override as StandardMaterial3D).albedo_color = color
 	_mark.position = Vector3(p.x, world.map.floor_at(p.x, p.z, p.y + 0.1) + 0.2, p.z)
 	_mark.rotation = Vector3(0, s.yaw + PI / 4.0, 0)
@@ -583,28 +798,28 @@ func _spark(at: Vector3, big: float) -> void:
 # ================================================================ camera and places
 func _camera(dt: float) -> void:
 	var in_car := me != Me.FOOT
-	var flying := it == It.AIR
+	var flying := it == It.AIR and kind != "bridge"
 	if hud.look != Vector2.ZERO:
 		cam_yaw -= hud.look.x * 0.0045
 		cam_pitch = clampf(cam_pitch + hud.look.y * 0.0032, -0.12, 1.0)
 		hud.look = Vector2.ZERO
 		cam_idle = 0.0
 	cam_idle += dt
-	if in_car and cam_idle > 1.0:
+	if in_car and cam_idle > 1.0 and (kind != "robot" or hud.stick.length() > 0.2):
 		var back := 0.0
-		cam_yaw = lerp_angle(cam_yaw, atan2(body.rot.z.x, body.rot.z.z) + back, 1.0 - exp(-4.0 * dt))
-		cam_pitch = lerpf(cam_pitch, 0.15, 1.0 - exp(-2.0 * dt))
+		cam_yaw = lerp_angle(cam_yaw, atan2(body.rot.z.x, body.rot.z.z) + back, 1.0 - exp(-(1.1 if kind == "robot" else 4.0) * dt))
+		cam_pitch = lerpf(cam_pitch, 0.20 if kind == "robot" else 0.15, 1.0 - exp(-2.0 * dt))
 	elif me == Me.FOOT and not hud.aiming and cam_idle > 1.4 and hud.stick.length() > 0.2:
 		cam_yaw -= hud.stick.x * 1.2 * dt
-	var speed := body.vel.length() if me == Me.DRIVE else 0.0
-	var aim_at := (body.pos + Vector3.UP * 0.75) if in_car else pos + Vector3.UP * 1.45
-	if not in_car and (flying or it == It.FOLD and it_t < 0.8 or it == It.READY):
-		var other := body.pos if it != It.FOLD else fold_from.origin
+	var speed: float = body.vel.length() if me == Me.DRIVE else 0.0
+	var aim_at: Vector3 = (body.pos + Vector3.UP * (car.info.eye - body.lift + 0.57)) if in_car else pos + Vector3.UP * 1.45
+	if not in_car and kind != "bridge" and (flying or it == It.FOLD and it_t < 0.8 or it == It.READY):
+		var other: Vector3 = (body.pos if it != It.FOLD else fold_from.origin) + Vector3.UP * (2.6 if kind == "robot" else 0.0)
 		aim_at += (other - aim_at).limit_length(16.0) * (0.32 if flying else 0.22)
 	cam_at = cam_at.lerp(aim_at, 1.0 - exp(-(16.0 if in_car else 9.0) * dt))
 	if cam_at.distance_to(aim_at) > 16.0:
 		cam_at = aim_at
-	var far := 6.0 + speed * 0.035 if in_car else 5.6 if flying or it == It.FOLD else 3.6 if hud.aiming else 4.0
+	var far: float = car.info.cam + speed * 0.035 if in_car else 9.5 if kind == "robot" and it in [It.AIR, It.READY, It.FOLD] else 5.6 if flying or it == It.FOLD else 3.6 if hud.aiming else 4.0
 	cam_far = lerpf(cam_far, far, 1.0 - exp(-4.0 * dt))
 	cam_side = lerpf(cam_side, 1.8 if flying else 0.0 if in_car else 0.5, 1.0 - exp(-3.4 * dt))
 	cam_low = lerpf(cam_low, 0.7 if flying else 0.0, 1.0 - exp(-3.2 * dt))

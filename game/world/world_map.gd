@@ -27,6 +27,7 @@ var landmarks: Array[Dictionary] = []
 var big: Array[AABB] = [] # seen from far away
 var parked: Array[Transform3D] = []
 var spawn := Vector3.ZERO
+var bridge := {} # the one the player has laid: a, b, width, run, length2
 var spawn_yaw := 0.0
 
 var _solids := {}
@@ -101,7 +102,22 @@ func floor_at(x: float, z: float, limit: float) -> float:
 	for b: AABB in _solids.get(_cell(x, z), []):
 		if b.end.y > y and b.end.y <= limit and x >= b.position.x and x <= b.end.x and z >= b.position.z and z <= b.end.z:
 			y = b.end.y
+	if not bridge.is_empty():
+		var top := bridge_top(x, z)
+		if top > y and top <= limit:
+			y = top
 	return y
+
+
+## Height of the bridge at this spot, or far below everything when it is not there.
+func bridge_top(x: float, z: float) -> float:
+	if bridge.is_empty():
+		return -INF
+	var from := Vector2(x - bridge.a.x, z - bridge.a.z)
+	var along: float = from.dot(bridge.run) / bridge.length2
+	if along < 0.0 or along > 1.0 or (from - bridge.run * along).length() > bridge.width / 2.0:
+		return -INF
+	return lerpf(bridge.a.y, bridge.b.y, along)
 
 
 func _cell(x: float, z: float) -> Vector2i:
