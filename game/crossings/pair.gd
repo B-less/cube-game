@@ -51,7 +51,13 @@ func _partner(g: Node, f: Friend, driving: bool) -> bool:
 			return g.kind in ["car", "bike"] and f.kind == "bridge" and f.it == Friend.IT.READY and _matches(f.deck)
 		return f.me == g.Me.DRIVE and f.kind in ["car", "bike"] and g.kind == "bridge" and g.it == g.It.READY and _matches(g.world.map.bridge)
 	if driving:
-		return g.kind == "robot" and f.me == g.Me.RIDE and f.host == g.online.net.id and f.feet.distance_to(g.body.pos) < 16
+		if g.kind != "robot" or f.me != g.Me.RIDE or f.host != g.online.net.id:
+			return false
+		# A passenger sees a delayed robot, then sends that position back.
+		# Compare with the shoulder, allowing two seconds of travel and a jump.
+		var shoulder: Vector3 = g.body.pos + g.body.rot * Seats.SHOULDER
+		var offset := f.feet - shoulder
+		return absf(offset.y) < 9 and Vector2(offset.x, offset.z).length() <= 2.0 * RobotPhysics.WALK
 	return g.me == g.Me.RIDE and g.online.ride == f.id and f.me == g.Me.DRIVE and f.kind == "robot"
 
 

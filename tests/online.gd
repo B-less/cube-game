@@ -161,7 +161,13 @@ func _go() -> void:
 
 	# Joint crossings and the Core use real throws on the same delayed line.
 	await _signs()
+	# The passenger's position makes a round trip. Simulate a third of
+	# a second each way, on top of the renderer's interpolation delay.
+	for net: Net in [a.online.net, b.online.net]:
+		net.lag = 0.33
 	await _duos()
+	for net: Net in [a.online.net, b.online.net]:
+		net.lag = 0.12
 	await _core_group()
 
 	# bad moments
