@@ -31,9 +31,10 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 | How the parts fly together (GPT) | `game/car/forming.gd` |
 | Vehicles you ride: seats, wheels, doors, robot legs | `game/car/vehicle.gd` (`KINDS` lists them all) |
 | Bridge | `game/car/bridge.gd`, and `bridge` in `game/world/world_map.gd` |
-| Docks crossing, Dock Wing and its save file | `game/docks_run.gd`, looks in `game/dock_art.gd` |
+| Docks crossing and Dock Wing | `game/docks_run.gd`, looks in `game/dock_art.gd` |
 | Parts, what is won, and the save file | `game/parts.gd`. To add a part: one line in `CATALOG`, then `g.parts.win("id")` |
 | Cube Works shop, menus | `game/ui/shop.gd`, `game/ui/menu.gd` (Claude) |
+| Six more crossings, gates, parts and Nia's messages | `game/crossings/` |
 | Glider flight, robot walking | `game/car/glider_physics.gd`, `game/car/robot_physics.gd` |
 | Rider's hands and feet on the bike | `game/actors/rider_pose.gd` |
 | Blender models | `tools/make_car.py`, `tools/make_vehicles.py`, helpers in `tools/kit.py` |
@@ -80,6 +81,7 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 ## Next tasks
 - [x] **GPT:** the first playable run from its design: one ramp, one gap, jump it or bridge it. Add a reason to come back that is not a race: parts you win and see click into your car.
 - [x] **Claude:** a cyber city core with signs, stalls and lights.
+- [x] **GPT:** add crossings at Kilns, Terraces, Spire, Port, Airfield and the Core, each with a part and a piece of the story.
 - [ ] **GPT:** alleys and a different roof route in each district, and something to do on the Core's deck. Use the neon colour of the district.
 - [x] **Claude:** bridge cube, with an edge that snaps to `WorldMap.gaps`.
 - [x] **Claude:** bike cube, with the runner landing on the seat.
@@ -101,3 +103,4 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Owner: made the Cube Works parts shop in Blender. Claude exported it, with a light version for Low, and placed it beside the start.
 - Owner: tested on a tablet, Low graphics is smooth.
 - Claude: Cube Works now fits paint, wheels, wings, glow and engine. Finding places wins parts. Progress is saved in `user://progress.cfg` through `game/parts.gd`. Tests that build the game themselves save nothing and skip the start screen.
+- GPT: added six crossings, minimap directions, six saved cosmetic parts and Nia's story. Claude joined these with Cube Works: every crossing part is in `Parts.CATALOG` and can be taken off and put back.

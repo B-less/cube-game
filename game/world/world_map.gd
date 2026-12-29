@@ -32,6 +32,7 @@ var signs := {} # Vector2i -> lettering in that chunk
 var props := {} # Vector2i -> {"model|neon": transforms}, from assets/city/city_kit.glb
 var crowns := {} # material -> bands of light on tall roofs, seen from far away
 var lifts: Array[Dictionary] = [] # the moving floors of the Core
+var crossing_edges := {} # named spans for the optional crossings
 var docks: Dictionary # start, ramp, crest, lip, land and end of the first crossing
 var spawn := Vector3.ZERO
 var bridge := {} # the one the player has laid: a, b, width, run, length2
@@ -288,6 +289,7 @@ func _outer_roads() -> void:
 func _city(m: Dictionary) -> void:
 	spawn = m.spawn
 	docks = m.docks
+	crossing_edges = m.crossing_edges
 	spawn_yaw = m.spawn_yaw
 	for r: Dictionary in m.ramps:
 		_ramp(r.a, r.b, r.width)
@@ -628,6 +630,7 @@ func _port() -> void:
 		_foot(top)
 		if i > 0:
 			gaps.append({"a": Vector3(370.5, 5.3, z - 13.5), "b": Vector3(370.5, 5.3, z)})
+			crossing_edges["port_first" if i == 1 else "port_last"] = gaps.back()
 	_ramp(Vector3(370.5, 0, 14), Vector3(370.5, 5.3, 40), 7.0)
 	landmarks.append({"name": "Container port", "pos": Vector3(345, 0, 20)})
 	for i in 3:
@@ -787,6 +790,7 @@ func _airfield() -> void:
 	_ramp(Vector3(-60, 0, -361), Vector3(-26, 7.5, -361), 9.0)
 	var land := AABB(Vector3(14, 0, -368), Vector3(46, 5.2, 14))
 	_deck(land)
+	crossing_edges.airfield = {"a": ramps.back().b, "b": Vector3(land.position.x, land.end.y, land.get_center().z)}
 	_ramp(Vector3(84, 0, -361), Vector3(60, 5.2, -361), 9.0)
 	landmarks.append({"name": "Long jump", "pos": Vector3(-190, 0, -361)})
 

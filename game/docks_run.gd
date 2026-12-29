@@ -10,7 +10,6 @@ enum Phase { IDLE, APPROACH, DECK, CROSSING, MISSED, WON }
 var path: Dictionary
 var phase := Phase.IDLE
 var method := ""
-var save_path := "user://docks.cfg"
 var earned := false
 var wing: MeshInstance3D
 var _lane: MeshInstance3D
@@ -29,13 +28,7 @@ func setup(game: Node) -> void:
 	wing = Art.new().wing()
 	wing.visible = false
 	_car.add_child(wing)
-	var config := ConfigFile.new()
-	if config.load(save_path) == OK:
-		earned = config.get_value("parts", "dock_wing", false) == true
-	if earned: # won before Cube Works kept the parts
-		game.parts.win("dock_wing")
-	elif game.parts.has("dock_wing"):
-		earned = true
+	earned = game.parts.has("dock_wing")
 
 
 func reset() -> void:
@@ -119,12 +112,10 @@ func _advance(g: Node, p: Vector3, dx: float) -> void:
 	_notice = 6.0
 	g.sounds.play("found", -4.0)
 	_new_part = not earned
-	g.parts.win("dock_wing")
 	if _new_part or not _saved:
 		earned = true
-		var config := ConfigFile.new()
-		config.set_value("parts", "dock_wing", true)
-		_saved = config.save(save_path) == OK
+		g.parts.win("dock_wing")
+		_saved = g.parts.save()
 		if not _saved:
 			push_warning("Couldn't save Dock Wing. Cross again to retry saving.")
 

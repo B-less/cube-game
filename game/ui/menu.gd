@@ -61,7 +61,7 @@ func title() -> void:
 		on_title = false
 		play_pressed.emit()).name = "Play"
 	_add("Settings", settings)
-	_box.add_child(GameSkin.label("%d places found    %d of %d parts" % [parts.found.size(), parts.owned.size(), Parts.CATALOG.size()], 23, Color(GameSkin.INK, 0.75)))
+	_box.add_child(GameSkin.label("%d places found    %d of %d parts won" % [parts.found.size(), parts.score().x, parts.score().y], 23, Color(GameSkin.INK, 0.75)))
 
 
 func pause(quality: int) -> void:

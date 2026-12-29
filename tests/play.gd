@@ -46,7 +46,7 @@ func _fold(kind: String) -> void:
 
 func _open_game() -> void:
 	g = (load("res://game/main.tscn") as PackedScene).instantiate()
-	g.docks.save_path = save_path # keep the player's unlock separate
+	g.parts.save_path = save_path # keep the player's own progress separate
 	root.add_child(g)
 	await _wait(100)
 
@@ -117,9 +117,10 @@ func _go() -> void:
 	_check("robot jumps", high - low > 3.0, "%.1f m" % (high - low))
 	await _fold("robot")
 	await _shop()
-	await _core()
 	await _fingers()
 	await _docks()
+	await _crossings()
+	await _core() # the old dive test can now earn a part
 	await _close_game()
 	if FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
@@ -165,7 +166,7 @@ func _shop() -> void:
 	safe.save_path = file
 	safe.load_file()
 	_check("a damaged save does not stop the game", safe.fitted("paint") == "paint_coral" and safe.found.is_empty())
-	parts.save_path = ""
+	parts.save_path = save_path
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	for id: String in ["engine_stock", "wheels_steel"]:
 		parts.fit(id)
@@ -304,7 +305,7 @@ func _docks() -> void:
 	await _enter("car")
 	_check("walking into the gate starts a run", g.docks.phase == g.docks.Phase.APPROACH and g.hud.dock_retry)
 	var missed := await _until(func() -> bool: return g.docks.phase == g.docks.Phase.MISSED, 750)
-	_check("falling short gives no part", missed and not g.docks.earned and not FileAccess.file_exists(save_path))
+	_check("falling short gives no part", missed and not g.docks.earned and not g.parts.has("dock_wing"))
 	_tap(g.hud._small(1))
 	await _wait(2)
 	_check("Retry returns to the gate with hands free", g.docks.phase == g.docks.Phase.IDLE and
@@ -359,3 +360,90 @@ func _docks() -> void:
 	await _finish("bridge")
 	await _wait(60)
 	_check("bridge folds itself after the last step", g.it == g.It.POCKET and g.world.map.bridge.is_empty())
+
+
+func _crossings() -> void:
+	g.restart()
+	var map_point: Vector2 = Vector2(80, 80) * g.hud._unit
+	_touch(3, map_point, true)
+	_touch(3, map_point, false, true)
+	await _wait(2)
+	_check("a cancelled tap leaves navigation alone", g.hud.dock_title == "DOCKS CROSSING")
+	_touch(3, map_point, true)
+	_slide(3, map_point + Vector2(0, -150))
+	_check("dragging on the map still moves", g.hud.stick.y > 0.95)
+	_touch(3, map_point, false)
+	_touch(3, map_point, true)
+	_touch(3, map_point, false)
+	await _wait(2)
+	_check("tap the map for Kilns", g.hud.dock_title.begins_with("KILNS"))
+	var forward := Vector2(0, 1)
+	g.restart()
+	g.pick("car")
+	await _at(g.crossings.routes[0].start, PI / 2.0)
+	g.hud.stick = forward
+	var failed := await _until(func() -> bool: return g.crossings.phase == g.crossings.Phase.MISSED, 660)
+	_check("running off the Kilns roof gives no part", failed and g.crossings.earned.is_empty())
+	for r in g.crossings.routes:
+		g.restart()
+		g.pick({"forge": "robot", "bloom": "bridge", "swift": "glider", "tide": "bridge",
+			"jet": "car", "pulse": "bike"}[r.part])
+		var yaw := atan2(r.way.x, r.way.z)
+		if r.part == "bloom":
+			await _at(r.approach, PI)
+			g.hud.stick = forward
+			await _until(func() -> bool: return g.pos.z < 58, 400)
+			g.hud.stick = Vector2.ZERO
+			g.cam_yaw = yaw
+			await _wait(12)
+		else:
+			await _at(r.start, yaw)
+		_check(r.title + " starts on foot", g.crossings.active == r)
+		if r.part == "forge":
+			_tap(g.hud._pad())
+			await _until(func() -> bool: return g.car.formed == 1, 500)
+			g.hud.stick = forward
+			await _until(func() -> bool: return g.me == g.Me.DRIVE and g.body.pos.x >= -53, 700)
+			_tap(g.hud._jump())
+		elif r.part == "swift":
+			g.hud.stick = forward
+			await _until(func() -> bool: return g.pos.x < 78, 400)
+			_tap(g.hud._pad())
+			await _until(func() -> bool: return g.me == g.Me.DRIVE, 200)
+			g.hud.stick = Vector2.ZERO
+		elif g.kind == "bridge":
+			for i in r.legs.size():
+				var edge: Vector3 = r.legs[i].a
+				g.hud.stick = forward
+				await _until(func() -> bool: return (edge - g.pos).dot(r.way) < 6, 600)
+				g.hud.stick = Vector2.ZERO
+				_tap(g.hud._pad())
+				await _until(func() -> bool: return g.it == g.It.READY, 160)
+				g.hud.stick = forward
+				if i == 0 and r.legs.size() > 1:
+					await _until(func() -> bool: return g.crossings.leg == 1, 280)
+					_check("one stack is only halfway", g.crossings.leg == 1 and not g.crossings.earned.has(r.part))
+		else:
+			g.hud.stick = forward
+			await _wait(18)
+			_tap(g.hud._pad())
+		var won := await _until(func() -> bool: return g.crossings.phase == g.crossings.Phase.WON, 970)
+		g.hud.stick = Vector2.ZERO
+		_check(r.title + " earns " + r.prize, won and g.crossings.earned.has(r.part), str(g.world.focus.snappedf(0.1)))
+		await _wait(145)
+		_check(r.title + " plays Nia's transmission", g.hud.dock_hint == r.radio)
+		if r.part == "pulse":
+			await _wait(176)
+			_check("Nia explains the Core", g.hud.dock_hint == r.reply)
+		_tap(g.hud._small(1))
+		_check(r.title + " retries locally", g.pos.distance_to(r.start) <= 3.1 and g.it == g.It.POCKET)
+	await _close_game()
+	await _open_game()
+	_check("all parts survive reopening with Dock Wing", g.crossings.earned.size() == 6 and g.docks.earned)
+	_check("wheel and arm fittings follow the moving joints", g.car._groups.FL.has_node("tide") and g.garage.robot[0]._groups.foreR.has_node("forge"))
+	_check("car has Bloom paint and Pulse lights", g.parts.fitted("paint") == "bloom" and g.car._groups.base.has_node("pulse"))
+	g.parts.fit("wheels_steel")
+	_check("Cube Works can take a won part off", not g.car._groups.FL.get_node("tide").visible and g.car._groups.base.get_node("jet").visible)
+	g.parts.fit("tide")
+	_check("and put it back on", g.car._groups.FL.get_node("tide").visible)
+	_check("wings and boosters fitted", g.garage.glider[0]._groups.base.has_node("swift") and g.car._groups.base.has_node("jet"))

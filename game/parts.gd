@@ -13,7 +13,8 @@ extends RefCounted
 
 signal changed
 
-const SLOTS := {"paint": "Paint", "wheels": "Wheels", "wing": "Wing", "glow": "Glow", "engine": "Engine"}
+const SLOTS := {"paint": "Paint", "wheels": "Wheels", "wing": "Wing", "glow": "Glow", "engine": "Engine",
+	"jets": "Jets", "lights": "Lights", "robot": "Robot", "glider": "Glider"}
 const CATALOG := {
 	"paint_coral": {"slot": "paint", "name": "Coral", "start": true, "color": Color(0.60, 0.05, 0.03)},
 	"paint_night": {"slot": "paint", "name": "Night", "places": 1, "color": Color(0.030, 0.034, 0.055)},
@@ -21,9 +22,11 @@ const CATALOG := {
 	"paint_gold": {"slot": "paint", "name": "Kiln gold", "places": 5, "color": Color(0.72, 0.30, 0.02)},
 	"paint_pink": {"slot": "paint", "name": "Terrace pink", "places": 7, "color": Color(0.70, 0.04, 0.26)},
 	"paint_lime": {"slot": "paint", "name": "Core lime", "places": 10, "color": Color(0.32, 0.62, 0.02)},
+	"bloom": {"slot": "paint", "name": "Bloom", "how": "Cross at Terraces", "color": Color(1.0, 0.051, 0.262)},
 	"wheels_steel": {"slot": "wheels", "name": "Steel", "start": true},
 	"wheels_gold": {"slot": "wheels", "name": "Gold rims", "places": 2, "rim": Color(0.62, 0.36, 0.06), "light": Color(1.0, 0.45, 0.06)},
 	"wheels_light": {"slot": "wheels", "name": "Light rims", "places": 6, "rim": Color(0.05, 0.06, 0.08), "light": Color(0.05, 0.85, 1.0)},
+	"tide": {"slot": "wheels", "name": "Tide wheels", "how": "Cross at the port"},
 	"wing_stock": {"slot": "wing", "name": "Street wing", "start": true},
 	"dock_wing": {"slot": "wing", "name": "Dock Wing", "how": "Cross the Docks gap"},
 	"glow_none": {"slot": "glow", "name": "No glow", "start": true},
@@ -31,6 +34,14 @@ const CATALOG := {
 	"glow_lime": {"slot": "glow", "name": "Lime glow", "places": 9, "light": Color(0.55, 1.0, 0.08)},
 	"engine_stock": {"slot": "engine", "name": "Street engine", "start": true, "push": 1.0},
 	"engine_turbo": {"slot": "engine", "name": "Turbo", "places": 8, "push": 1.3},
+	"jets_none": {"slot": "jets", "name": "No jets", "start": true},
+	"jet": {"slot": "jets", "name": "Jet boosters", "how": "Land the long jump"},
+	"lights_stock": {"slot": "lights", "name": "Street lights", "start": true},
+	"pulse": {"slot": "lights", "name": "Pulse tail lights", "how": "Dive off the Core"},
+	"robot_stock": {"slot": "robot", "name": "Plain arms", "start": true},
+	"forge": {"slot": "robot", "name": "Forge arms", "how": "Cross at Kilns"},
+	"glider_stock": {"slot": "glider", "name": "Plain wing", "start": true},
+	"swift": {"slot": "glider", "name": "Swift wing tips", "how": "Cross at Spire"},
 }
 
 var save_path := "" # empty: nothing is written, which is how the tests run
@@ -51,6 +62,12 @@ func _init() -> void:
 
 func has(id: String) -> bool:
 	return owned.has(id)
+
+
+## How many parts have been won, and how many there are to win.
+func score() -> Vector2i:
+	var all := CATALOG.keys().filter(func(id: String) -> bool: return not CATALOG[id].get("start", false))
+	return Vector2i(all.filter(has).size(), all.size())
 
 
 ## Which part is in this slot now.
@@ -105,9 +122,10 @@ func how(id: String) -> String:
 	return part.get("how", "")
 
 
-func save() -> void:
+## Returns false if the phone could not write the file.
+func save() -> bool:
 	if save_path == "":
-		return
+		return true
 	var c := ConfigFile.new()
 	c.load(save_path) # keep lines written by a newer version of the game
 	c.set_value("progress", "owned", owned.keys())
@@ -117,9 +135,10 @@ func save() -> void:
 	c.set_value("progress", "fresh", fresh.keys())
 	c.set_value("progress", "settings", settings)
 	# write next to it first, so a flat battery cannot destroy the old file
-	if c.save(save_path + ".new") == OK:
-		if DirAccess.rename_absolute(save_path + ".new", save_path) != OK:
-			push_warning("Could not save progress")
+	if c.save(save_path + ".new") == OK and DirAccess.rename_absolute(save_path + ".new", save_path) == OK:
+		return true
+	push_warning("Could not save progress")
+	return false
 
 
 func load_file() -> void:
@@ -148,6 +167,15 @@ func load_file() -> void:
 			if chosen.get(key) is float:
 				settings[key] = clampf(chosen[key], 0.0, 2.0)
 	changed.emit()
+
+
+## Parts won before there was one save file for everything.
+func import_old(path: String) -> void:
+	var c := ConfigFile.new()
+	if c.load(path) == OK and c.has_section("parts"):
+		for id: String in c.get_section_keys("parts"):
+			if c.get_value("parts", id) is bool and c.get_value("parts", id):
+				win(id)
 
 
 func _list(c: ConfigFile, key: String) -> Array:

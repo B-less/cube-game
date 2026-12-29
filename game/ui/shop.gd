@@ -6,7 +6,8 @@ extends Control
 signal closed
 
 const HINTS := {"paint": "Paints everything you throw", "wheels": "For the car", "wing": "For the car",
-	"glow": "Light under the car", "engine": "The turbo speeds up faster"}
+	"glow": "Light under the car", "engine": "The turbo speeds up faster",
+	"jets": "For the car", "lights": "For the car", "robot": "For the giant robot", "glider": "For the glider"}
 
 var parts: Parts
 var slot := "paint"
@@ -39,13 +40,15 @@ func setup(p_parts: Parts) -> void:
 	head.add_child(title)
 	_count = GameSkin.label("", 22, GameSkin.LIME)
 	head.add_child(_count)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	var row := GridContainer.new()
+	row.columns = 5
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 6)
 	box.add_child(row)
 	for id: String in Parts.SLOTS:
-		var b := GameSkin.button(Parts.SLOTS[id], 58)
+		var b := GameSkin.button(Parts.SLOTS[id], 54)
 		b.toggle_mode = true
-		b.add_theme_font_size_override("font_size", 23)
+		b.add_theme_font_size_override("font_size", 22)
 		b.pressed.connect(_open_slot.bind(id))
 		row.add_child(b)
 		_tabs[id] = b
@@ -91,7 +94,7 @@ func _open_slot(id: String) -> void:
 
 
 func _fill() -> void:
-	_count.text = "%d of %d parts" % [parts.owned.size(), Parts.CATALOG.size()]
+	_count.text = "%d of %d won" % [parts.score().x, parts.score().y]
 	for old in _list.get_children():
 		_list.remove_child(old)
 		old.queue_free()

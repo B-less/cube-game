@@ -18,7 +18,7 @@ var _district: int
 func build(seed_value: int) -> Dictionary:
 	_rng.seed = seed_value
 	_city = {"half": HALF, "roads": [], "buildings": [], "ramps": [], "gaps": [],
-		"plazas": [], "props": [], "landmarks": [],
+		"plazas": [], "props": [], "landmarks": [], "crossing_edges": {},
 		"spawn": Vector3(RUNWAY_X, 0, -138), "spawn_yaw": 0.0}
 	for line in range(-200, 201, 100):
 		_city.roads.append(Rect2(-HALF, line - STREET / 2, HALF * 2, STREET))
@@ -96,8 +96,14 @@ func _roofs() -> void:
 		_block(x - 13, ramp_end, 26, -49.0 - ramp_end, y)
 		_block(x - 13, far_edge, 26, -10 - far_edge, landing)
 		_gap(_point(x, -49, y), _point(x, far_edge, landing))
+		if _district == 1 and x != RUNWAY_X:
+			_city.crossing_edges.kilns = _city.gaps.back()
+		elif _district == 3 and x == RUNWAY_X:
+			_city.crossing_edges.spire = _city.gaps.back()
 		_city.ramps.append({"a": _point(x, ramp_start), "b": _point(x, ramp_end, y), "width": 10.0})
 	_gap(_point(-56, -57, y), _point(-44, -57, y))
+	if _district == 2:
+		_city.crossing_edges.terraces = _city.gaps.back()
 	_gap(_point(-56, -20, _city.docks.land.y if _district == 0 else y), _point(-44, -20, y))
 
 

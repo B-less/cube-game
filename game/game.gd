@@ -11,6 +11,7 @@ var parts := Parts.new()
 var shop := Shop.new()
 var menu := Menu.new()
 var title := false # the start screen is up
+var crossings := preload("res://game/crossings/crossings.gd").new()
 var docks := preload("res://game/docks_run.gd").new()
 var look := Look.new()
 var world := World.new()
@@ -102,7 +103,7 @@ func _ready() -> void:
 	hud.thrown.connect(_throw)
 	hud.tapped.connect(fold)
 	hud.jumped.connect(_jump)
-	hud.reset_pressed.connect(restart)
+	hud.reset_pressed.connect(crossings.retry.bind(self))
 	hud.picked.connect(pick)
 	hud.quality_pressed.connect(func() -> void:
 		look.set_quality((look.quality + 1) % 3)
@@ -113,7 +114,10 @@ func _ready() -> void:
 	if get_tree().current_scene == self: # a real game, not a test that builds its own
 		parts.save_path = "user://progress.cfg"
 	parts.load_file()
+	if get_tree().current_scene == self:
+		parts.import_old("user://docks.cfg")
 	docks.setup(self)
+	crossings.setup(self)
 	restart()
 	if get_tree().current_scene == self:
 		_show_title()
@@ -129,7 +133,8 @@ func _make_menus() -> void:
 		hud.clear_input())
 	hud.shop_pressed.connect(_open_shop)
 	shop.closed.connect(func() -> void:
-		(garage["car"][0] as Vehicle).show_at(0.0)
+		for id: String in garage:
+			(garage[id][0] as Vehicle).show_at(0.0)
 		cam.h_offset = 0.0
 		cam_at = pos + Vector3.UP * 1.4
 		hud.visible = true)
@@ -146,6 +151,7 @@ func _make_menus() -> void:
 func _wear_parts() -> void:
 	for id: String in garage:
 		(garage[id][0] as Vehicle).dress(parts)
+	crossings.wear(self)
 	garage["car"][1].boost = parts.info("engine").push
 	hud.turn_speed = parts.settings.look
 	hud.found = parts.found
@@ -172,18 +178,23 @@ func _open_shop() -> void:
 	shop.open()
 
 
-## The car turns slowly in front of the shop while the player tries parts on it.
+## Whatever the part belongs to turns slowly in front of the shop.
 func _show_room(dt: float) -> void:
 	time += dt
-	var v: Vehicle = garage["car"][0]
-	var spot := WorldMap.Downtown.COUNTER + Vector3(0.0, 0.03, -3.6)
+	var on: String = {"robot": "robot", "glider": "glider"}.get(shop.slot, "car")
+	for id: String in garage:
+		if id != on:
+			(garage[id][0] as Vehicle).show_at(0.0)
+	var v: Vehicle = garage[on][0]
+	var spot := WorldMap.Downtown.COUNTER + Vector3(0.0, 0.03, -3.6 if on == "car" else -7.5)
 	v.transform = Transform3D(Basis(Vector3.UP, time * 0.45 + 2.6), spot)
 	v.show_at(1.0)
 	docks.wear(self, dt)
+	var far: float = {"car": 7.4, "glider": 11.5, "robot": 13.0}[on]
 	cam.fov = 52.0
-	cam.position = spot + Vector3(1.6, 2.1, -7.4)
-	cam.look_at(spot + Vector3.UP * 0.75)
-	cam.h_offset = -1.75 # leaves room for the list on the left
+	cam.position = spot + Vector3(1.6, {"car": 2.1, "glider": 3.0, "robot": 4.6}[on], -far)
+	cam.look_at(spot + Vector3.UP * {"car": 0.75, "glider": 1.5, "robot": 4.0}[on])
+	cam.h_offset = -0.236 * far # leaves room for the list on the left
 
 
 func _title_view(dt: float) -> void:
@@ -209,6 +220,7 @@ func _notification(what: int) -> void:
 
 func restart() -> void:
 	docks.reset()
+	crossings.reset()
 	hud.clear_input()
 	cam_pitch = 0.2
 	cam_far = 4.0
@@ -462,6 +474,7 @@ func _process(real: float) -> void:
 	docks.update(self, real)
 	hud.at_shop = me == Me.FOOT and it == It.POCKET and pos.distance_to(WorldMap.Downtown.COUNTER) < 3.4
 	hud.new_parts = parts.fresh.size()
+	crossings.update(self, real)
 	hud.at = world.focus
 	hud.yaw = cam_yaw
 	hud.driving = me == Me.DRIVE
@@ -497,9 +510,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				fold()
 		KEY_F when e.pressed: fold()
 		KEY_SPACE when e.pressed: _jump()
-		KEY_R when e.pressed: restart()
 		KEY_ESCAPE when e.pressed: hud.menu_pressed.emit()
 		KEY_Q when e.pressed and hud.at_shop: _open_shop()
+		KEY_R when e.pressed: crossings.retry(self)
 		KEY_G when e.pressed: hud.quality_pressed.emit()
 		KEY_1 when e.pressed: pick("car")
 		KEY_2 when e.pressed: pick("bike")
