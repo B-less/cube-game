@@ -69,6 +69,8 @@ func build(seed_value: int) -> void:
 
 # ================================================================ the ground
 func terrain(x: float, z: float) -> float:
+	if x >= 714:
+		return Breakfield.ground(x,z)
 	var off := INF
 	for r in FLAT:
 		var dx := maxf(maxf(r.position.x - x, x - r.end.x), 0.0)
@@ -86,6 +88,8 @@ func terrain(x: float, z: float) -> float:
 
 
 func height(x: float, z: float) -> float:
+	if x >= 450 and x <= 762 and absf(z-80) <= 7:
+		return Breakfield.ground(x,z)
 	for r: Dictionary in _ramp_cells.get(_cell(x, z), []):
 		var from := Vector2(x - r.a.x, z - r.a.z)
 		var along: float = from.dot(r.run) / r.length2

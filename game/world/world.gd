@@ -6,6 +6,7 @@ extends Node3D
 const CHUNK := WorldMap.CHUNK
 const NEAR := {"stall": 130.0, "kiosk": 130.0, "vendor": 90.0, "wallbox": 110.0, "lamp": 210.0, "pool": 170.0} # how far away small things show
 
+var field := Breakfield.new()
 var map := WorldMap.new()
 var core := TheCore.new()
 var traffic := SkyTraffic.new()
@@ -28,6 +29,8 @@ var _sun_dir := Vector3.DOWN
 func setup(p_look: Look, seed_value: int) -> void:
 	look = p_look
 	map.build(seed_value)
+	add_child(field)
+	field.setup(map,look)
 	_sun_dir = -look.sun.global_basis.z
 	_make_plants()
 	var car: Node = load("res://assets/car/parked.glb").instantiate()
@@ -71,13 +74,14 @@ func _park_again(dt: float) -> void:
 
 
 func loading() -> bool:
-	return _live.size() < 9 or not _busy.is_empty()
+	return (focus.x < 700 and _live.size() < 9) or not _busy.is_empty()
 
 
 func _process(_dt: float) -> void:
 	_park_again(_dt)
 	if look == null:
 		return
+	field.visible = focus.x > 450 - look.view_distance and absf(focus.z) < 190 + look.view_distance
 	_sea.position = Vector3(snappedf(focus.x, 32.0), WorldMap.SEA, snappedf(focus.z, 32.0))
 	var here := map.chunk_at(focus.x, focus.z)
 	var reach := ceili(look.view_distance / CHUNK)
