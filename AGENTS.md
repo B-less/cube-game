@@ -64,7 +64,7 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Only one AI edits a `.tscn` or `.blend` file at a time. Git cannot combine two versions of a `.blend`.
 
 ## Next tasks
-- [ ] **GPT:** the first playable run from its design: one ramp, one gap, jump it or bridge it. Add a reason to come back that is not a race: parts you win and see click into your car.
+- [x] **GPT:** the first playable run from its design: one ramp, one gap, jump it or bridge it. Add a reason to come back that is not a race: parts you win and see click into your car.
 - [ ] **GPT:** more life in the city: shop signs, market stalls, alleys, different roof routes in each district.
 - [x] **Claude:** bridge cube, with an edge that snaps to `WorldMap.gaps`.
 - [x] **Claude:** bike cube, with the runner landing on the seat.
@@ -77,3 +77,4 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - [x] GPT submitted all four trials, ran the Godot 4.5 tests and [reviewed Claude’s entries](trials/scores/gpt_judges_claude.md).
 - Claude: judged GPT's trials. Built the open world in Godot with RIFTLINE's graphics, GPT's city and forming, a Blender car, roof grip, tests and the APK build. Changed one line of GPT's forming so parts lock harder.
 - Claude: modelled the bike, glider, giant robot and bridge in Blender and made all four work in the game, with a cube picker. Added `tests/play.gd`, which throws, rides and folds every cube in the real game.
+- GPT: built the Docks crossing for all five cubes, added one-tap retries and the saved Dock Wing, and tested each crossing in `tests/play.gd`.

@@ -7,6 +7,7 @@ enum It { POCKET, WIND, AIR, READY, ROOF, DRIVE, FOLD }
 const GRAVITY := 17.0
 const RUN := 8.2
 
+var docks := preload("res://game/docks_run.gd").new()
 var look := Look.new()
 var world := World.new()
 var kind := "car"
@@ -102,11 +103,22 @@ func _ready() -> void:
 	look.quality_changed.connect(func(q: int) -> void: hud.quality = Look.NAMES[q])
 	look.load_quality()
 	hud.quality = Look.NAMES[look.quality]
+	docks.setup(self)
 	restart()
-	hud.say("Pull up from the cube to throw it", "Then run to the car. You jump in by yourself.", 9.0)
 
 
 func restart() -> void:
+	docks.reset()
+	hud.clear_input()
+	cam_pitch = 0.2
+	cam_far = 4.0
+	cam_low = 0.0
+	cam_side = 0.5
+	shake = 0.0
+	punch = 0.0
+	slow = 1.0
+	flip = 0.0
+	hop = false
 	me = Me.FOOT
 	it = It.POCKET
 	pos = world.map.spawn
@@ -295,16 +307,17 @@ func _seated() -> void:
 		"glider":
 			var low: bool = body.pos.y - world.map.floor_at(body.pos.x, body.pos.z, body.pos.y) < 3.5
 			body.launch(low)
-			if low:
+			if low and not hud.dock_retry:
 				hud.say("Take off", "Stick down to climb, up to dive", 2.6)
 	shake = 0.35
 	if kind == "glider" and not mid_air:
 		return
 	var took := time - threw
-	if mid_air:
-		hud.say("Caught in mid-air", "%.2f seconds after the throw" % took)
-	elif took < best.get(kind, INF):
-		hud.say("New best", "%.2f seconds after the throw" % took)
+	if not hud.dock_retry: # leave the view clear for the crossing
+		if mid_air:
+			hud.say("Caught in mid-air", "%.2f seconds after the throw" % took)
+		elif took < best.get(kind, INF):
+			hud.say("New best", "%.2f seconds after the throw" % took)
 	best[kind] = minf(best.get(kind, INF), took)
 	hud.clock = "Best %s catch %.2f s" % [kind, best[kind]]
 
@@ -334,6 +347,7 @@ func _process(real: float) -> void:
 	_camera(real)
 	_places()
 	world.focus = body.pos if me == Me.DRIVE else pos
+	docks.update(self, real)
 	hud.at = world.focus
 	hud.yaw = cam_yaw
 	hud.driving = me == Me.DRIVE

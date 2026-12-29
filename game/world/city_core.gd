@@ -1,5 +1,5 @@
 extends RefCounted
-## GPT's trial map, used unchanged as the centre of the open world.
+## The trial city with a first crossing on the Docks runway.
 ## Four rotated neighbourhoods. Each has a runway, a launch deck, a fork
 ## in the roof route and a clear return lane. Local +z points up the runway.
 
@@ -78,13 +78,26 @@ func _roofs() -> void:
 	var long_span := float(_rng.randi_range(14, 18))
 	for x: float in [RUNWAY_X, -31.0]:
 		var gap := long_span if x == RUNWAY_X else short_span
+		var ramp_start := -90.0
+		var ramp_end := -66.0
+		var landing := y
+		# A short takeoff deck preserves the jump from an ordinary running
+		# throw. A slightly lower landing also lets the robot clear the lip.
+		if _district == 0 and x == RUNWAY_X:
+			gap = 9.0
+			ramp_start = -77.0
+			ramp_end = -59.0
+			landing = 3.8
+			_city.docks = {"start": _point(x, -130), "ramp": _point(x, ramp_start),
+				"crest": _point(x, ramp_end, y), "lip": _point(x, -49, y), "land": _point(x, -49 + gap, landing),
+				"end": _point(x, -10, landing)}
 		var far_edge := -49.0 + gap
-		_block(x - 13, -66, 26, 17, y)
-		_block(x - 13, far_edge, 26, -10 - far_edge, y)
-		_gap(_point(x, -49, y), _point(x, far_edge, y))
-		_city.ramps.append({"a": _point(x, -90), "b": _point(x, -66, y), "width": 10.0})
-	for z in [-57, -20]:
-		_gap(_point(-56, z, y), _point(-44, z, y))
+		_block(x - 13, ramp_end, 26, -49.0 - ramp_end, y)
+		_block(x - 13, far_edge, 26, -10 - far_edge, landing)
+		_gap(_point(x, -49, y), _point(x, far_edge, landing))
+		_city.ramps.append({"a": _point(x, ramp_start), "b": _point(x, ramp_end, y), "width": 10.0})
+	_gap(_point(-56, -57, y), _point(-44, -57, y))
+	_gap(_point(-56, -20, _city.docks.land.y if _district == 0 else y), _point(-44, -20, y))
 
 
 func _skyline() -> void:

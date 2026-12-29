@@ -5,6 +5,7 @@ extends SceneTree
 
 var g: Node
 var bad := 0
+var save_path := "user://test_docks_%d_%d.cfg" % [OS.get_process_id(), Time.get_ticks_usec()]
 
 
 func _init() -> void:
@@ -43,10 +44,22 @@ func _fold(kind: String) -> void:
 	_check(kind + " folds back into the cube", await _until(func() -> bool: return g.it == 0, 400))
 
 
-func _go() -> void:
+func _open_game() -> void:
 	g = (load("res://game/main.tscn") as PackedScene).instantiate()
+	g.docks.save_path = save_path # keep the player's unlock separate
 	root.add_child(g)
 	await _wait(100)
+
+
+func _close_game() -> void:
+	g.set_process(false)
+	await _until(func() -> bool: return not g.world.loading(), 900)
+	g.queue_free()
+	await _wait(5)
+
+
+func _go() -> void:
+	await _open_game()
 	for kind: String in ["car", "bike"]:
 		g.restart()
 		g.pick(kind)
@@ -103,4 +116,97 @@ func _go() -> void:
 		high = maxf(high, g.body.pos.y)
 	_check("robot jumps", high - low > 3.0, "%.1f m" % (high - low))
 	await _fold("robot")
+	await _docks()
+	await _close_game()
+	if FileAccess.file_exists(save_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	# The audio mixer runs on wall time even when --fixed-fps races ahead.
+	# Let it release the final sound buffers before shutting down Godot.
+	OS.delay_msec(240)
+	await _wait(12)
 	quit(1 if bad > 0 else 0)
+
+
+func _tap(button: Rect2) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.position = button.get_center()
+	touch.index = 2
+	touch.pressed = true
+	g.hud._input(touch)
+	touch.pressed = false
+	g.hud._input(touch)
+
+
+func _enter(kind: String) -> void:
+	g.restart()
+	g.pick(kind)
+	g.hud.stick = Vector2(0, 1)
+	await _until(func() -> bool: return g.pos.z >= g.docks.path.start.z, 100)
+
+
+func _finish(kind: String) -> void:
+	var won := await _until(func() -> bool: return g.docks.phase == g.docks.Phase.WON, 650)
+	_check(kind + " clears the Docks gap", won and g.docks.method == kind, str(g.world.focus.snappedf(0.1)))
+	g.hud.stick = Vector2.ZERO
+
+
+func _docks() -> void:
+	# Every attempt starts at spawn, including the failed one.
+	await _enter("car")
+	_check("walking into the gate starts a run", g.docks.phase == g.docks.Phase.APPROACH and g.hud.dock_retry)
+	var missed := await _until(func() -> bool: return g.docks.phase == g.docks.Phase.MISSED, 750)
+	_check("falling short gives no part", missed and not g.docks.earned and not FileAccess.file_exists(save_path))
+	_tap(g.hud._small(1))
+	await _wait(2)
+	_check("Retry returns to the gate with hands free", g.docks.phase == g.docks.Phase.IDLE and
+		g.pos.distance_to(g.world.map.spawn) < 0.1 and g.hud.stick == Vector2.ZERO and g.it == g.It.POCKET)
+
+	g.hud.stick = Vector2(0, 1)
+	await _until(func() -> bool: return g.pos.z >= g.docks.path.start.z, 100)
+	_tap(g.hud._pad())
+	await _finish("car")
+	var wing: MeshInstance3D = g.docks.wing
+	_check("wing flies in on landing", g.docks.earned and wing.is_visible_in_tree() and
+		wing.position.distance_to(g.docks.SOCKET) > 1.0)
+	await _wait(60)
+	_check("wing locks to the moving car", wing.get_parent() == g.car and wing.position.is_equal_approx(g.docks.SOCKET))
+	await _close_game()
+	await _open_game()
+	_check("a new game loads the wing", g.docks.earned and not g.docks.wing.visible)
+	_tap(g.hud._pad())
+	await _wait(220)
+	_check("the next car wears the wing", g.docks.wing.is_visible_in_tree() and
+		g.docks.wing.position.is_equal_approx(g.docks.SOCKET))
+
+	await _enter("bike")
+	_tap(g.hud._pad())
+	await _finish("bike")
+
+	await _enter("robot")
+	g.hud.stick = Vector2.ZERO
+	_tap(g.hud._pad())
+	await _until(func() -> bool: return g.car.formed >= 1.0, 500)
+	g.hud.stick = Vector2(0, 1)
+	await _until(func() -> bool: return g.me == g.Me.DRIVE and g.body.pos.z >= g.docks.path.lip.z - 4.0, 800)
+	_tap(g.hud._jump())
+	await _finish("robot")
+
+	await _enter("glider")
+	await _until(func() -> bool: return g.pos.z >= g.docks.path.ramp.z + 10.0, 600)
+	_tap(g.hud._pad())
+	await _until(func() -> bool: return g.me == g.Me.DRIVE, 200)
+	g.hud.stick = Vector2.ZERO
+	await _finish("glider")
+
+	await _enter("bridge")
+	await _until(func() -> bool: return g.pos.z >= g.docks.path.crest.z + 2.0, 650)
+	g.hud.stick = Vector2.ZERO
+	_tap(g.hud._pad())
+	await _until(func() -> bool: return g.it == g.It.READY, 300)
+	g.hud.stick = Vector2(0, 1)
+	await _until(func() -> bool: return g.pos.z >= g.docks.path.lip.z + 4.0, 160)
+	_tap(g.hud._pad())
+	_check("bridge stays solid underfoot", g.it == g.It.READY and g._on_bridge())
+	await _finish("bridge")
+	await _wait(60)
+	_check("bridge folds itself after the last step", g.it == g.It.POCKET and g.world.map.bridge.is_empty())
