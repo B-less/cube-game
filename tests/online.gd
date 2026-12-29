@@ -561,6 +561,8 @@ func _shared() -> void:
 	_check("only the other room is an enemy", seen == [4], str(seen))
 	for g: Node in [a, b, c]:
 		g.combat.fight.safe = 0.0
+	# a hit from somebody who still seems to be in the city is refused, so wait until they are seen here
+	await _until(func() -> bool: return sa.feet.distance_to(b.pos) < 30.0 and sb.feet.distance_to(a.pos) < 30.0, 5.0)
 	a.combat.strike("friend", 4, 20.0, sb.feet, "snap") # too much for one shot: refused
 	a.combat.strike("friend", 4, 11.0, sb.feet, "snap")
 	_check("a hits the stranger", await _until(func() -> bool: return is_equal_approx(b.combat.fight.shield, 39.0), 3.0), "%.0f shield" % b.combat.fight.shield)
