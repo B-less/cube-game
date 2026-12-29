@@ -99,8 +99,10 @@ jobs:
       - name: Play together through the live room server
         continue-on-error: true
         run: |
-          (cd server && node test/rooms.mjs wss://cube-game.b-less.workers.dev)
-          CUBE_SERVER=wss://cube-game.b-less.workers.dev timeout 240 ~/godot/godot --headless --path . -s tests/online.gd
+          bad=0
+          (cd server && node test/rooms.mjs wss://cube-game.b-less.workers.dev) || bad=1
+          CUBE_SERVER=wss://cube-game.b-less.workers.dev timeout 240 ~/godot/godot --headless --path . -s tests/online.gd || bad=1
+          exit $bad
 
       - name: Build the APK
         run: |

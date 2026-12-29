@@ -54,9 +54,10 @@ check("nobody can take a seat without its key", thief.code === 4001, thief.code)
 const b2 = phone(room, "back", `&id=1&key=${key}`);
 await until(() => b2.has("hi") && b.code);
 check("a lost player gets the same seat back", b2.has("hi")?.id === 1 && b.code === 4010);
+const bye = performance.now();
 c.ws.close();
-await until(() => a.has("out"));
-check("leaving is told to the others", a.got.some((m) => m.t === "out" && m.from === 2));
+const told = await until(() => a.got.some((m) => m.t === "out" && m.from === 2), 15000);
+check("leaving is told to the others", told, `${(performance.now() - bye).toFixed(0)} ms, heard ${JSON.stringify(a.got.map((m) => [m.t, m.from ?? m.id]))}, c closed ${c.code}`);
 d.say({ t: "in" });
 await until(() => d.code);
 check("a player cannot speak for the server", d.code === 4000, d.code);
