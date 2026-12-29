@@ -116,6 +116,7 @@ func _go() -> void:
 		high = maxf(high, g.body.pos.y)
 	_check("robot jumps", high - low > 3.0, "%.1f m" % (high - low))
 	await _fold("robot")
+	await _fingers()
 	await _docks()
 	await _close_game()
 	if FileAccess.file_exists(save_path):
@@ -125,6 +126,70 @@ func _go() -> void:
 	OS.delay_msec(240)
 	await _wait(12)
 	quit(1 if bad > 0 else 0)
+
+
+func _touch(id: int, p: Vector2, down: bool, canceled := false) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = id
+	e.position = p
+	e.pressed = down
+	e.canceled = canceled
+	g.hud._input(e)
+
+
+func _slide(id: int, p: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = id
+	e.position = p
+	g.hud._input(e)
+
+
+## Seven fingers at once, none of them getting in another's way.
+func _fingers() -> void:
+	g.restart()
+	g.pick("car")
+	await _wait(5)
+	var h: Hud = g.hud
+	var s: Vector2 = h.size
+	var left := Vector2(s.x * 0.12, s.y * 0.8)
+	var pad: Vector2 = h._pad().get_center()
+	_touch(0, left, true)
+	_slide(0, left + Vector2(0, -200))
+	_touch(1, pad, true)
+	_slide(1, pad + Vector2(0, -90))
+	var pulled: float = h.power
+	_touch(2, pad + Vector2(20, 20), true) # a second finger on the cube
+	_touch(3, h._jump().get_center(), true)
+	_check("move, aim and jump at the same time", h.stick.y > 0.95 and h.aiming and h.power == pulled and g.vel.y > 0.0)
+	_touch(4, Vector2(s.x * 0.55, s.y * 0.4), true)
+	_touch(5, Vector2(s.x * 0.60, s.y * 0.3), true)
+	_touch(6, Vector2(s.x * 0.30, s.y * 0.3), true)
+	h.look = Vector2.ZERO
+	_slide(4, Vector2(s.x * 0.50, s.y * 0.4))
+	_check("a fifth finger turns the camera", h.look.x < 0.0 and h.stick.y > 0.95 and h.aiming)
+	_touch(2, pad, false)
+	_touch(5, Vector2.ZERO, false)
+	_check("lifting other fingers does not throw", h.aiming and g.it == g.It.POCKET)
+	_touch(1, pad, false, true)
+	await _wait(3)
+	_check("a touch the phone takes away does not throw", not h.aiming and g.it == g.It.POCKET)
+	_touch(6, Vector2.ZERO, false)
+	_touch(5, Vector2(s.x * 0.60, s.y * 0.4), true)
+	_slide(5, Vector2(s.x * 0.70, s.y * 0.4))
+	_check("pinching moves the camera closer", h.zoom < 0.95, "%.2f" % h.zoom)
+	h.look = Vector2.ZERO
+	_touch(4, Vector2.ZERO, false)
+	_touch(5, Vector2.ZERO, false)
+	_slide(3, h._jump().get_center() + Vector2(-60, 0))
+	_slide(3, h._jump().get_center() + Vector2(-90, 0))
+	_check("a finger on Jump can turn the camera", h.look.x < 0.0)
+	_touch(1, pad, true)
+	_touch(1, pad, false)
+	await _wait(12)
+	_check("the cube still flies with a tap", g.it == g.It.AIR and h.stick.y > 0.95)
+	h.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check("leaving the game lets go of everything", h.stick == Vector2.ZERO and h._fingers.is_empty())
+	h.zoom = 1.0
 
 
 func _tap(button: Rect2) -> void:

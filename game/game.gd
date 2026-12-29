@@ -834,7 +834,7 @@ func _camera(dt: float) -> void:
 	if cam_at.distance_to(aim_at) > 16.0:
 		cam_at = aim_at
 	var far: float = car.info.cam + speed * 0.035 if in_car else 9.5 if kind == "robot" and it in [It.AIR, It.READY, It.FOLD] else 5.6 if flying or it == It.FOLD else 3.6 if hud.aiming else 4.0
-	cam_far = lerpf(cam_far, far, 1.0 - exp(-4.0 * dt))
+	cam_far = lerpf(cam_far, far * hud.zoom, 1.0 - exp(-4.0 * dt))
 	cam_side = lerpf(cam_side, 1.8 if flying else 0.0 if in_car else 0.5, 1.0 - exp(-3.4 * dt))
 	cam_low = lerpf(cam_low, 0.7 if flying else 0.0, 1.0 - exp(-3.2 * dt))
 	var f := Vector3(sin(cam_yaw), 0, cos(cam_yaw))

@@ -81,3 +81,4 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Claude: modelled the bike, glider, giant robot and bridge in Blender and made all four work in the game, with a cube picker. Added `tests/play.gd`, which throws, rides and folds every cube in the real game.
 - GPT: built the Docks crossing for all five cubes, added one-tap retries and the saved Dock Wing, and tested each crossing in `tests/play.gd`.
 - Claude: reviewed the Docks crossing. Removed a street lamp from its approach and kept every ramp's run-up clear, made the gap 8 m so a late throw can still win, and showed the throw tip before the gate.
+- Claude: touch controls now follow every finger on its own, with pinch to zoom. Give new buttons a job in `Hud._job()`.

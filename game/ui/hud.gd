@@ -2,6 +2,9 @@ class_name Hud
 extends Control
 ## Touch controls and read-outs. Left half: move or steer. Cube pad: hold, pull up
 ## to set the power, pull sideways to aim, let go to throw. One tap folds the car.
+## Every finger is followed on its own, as many as the screen can feel. A free
+## finger turns the camera, also one that started on a button, and two free
+## fingers pinch to move the camera closer or further away.
 
 signal thrown(power: float, side: float)
 signal tapped
@@ -39,11 +42,9 @@ var dock_title := ""
 var dock_hint := ""
 var dock_target := Vector3.ZERO
 
-var _stick_id := -1
-var _stick_from := Vector2.ZERO
-var _look_id := -1
-var _pad_id := -1
-var _pad_from := Vector2.ZERO
+var zoom := 1.0
+
+var _fingers := {} # touch index: {job, from, at}. Jobs: stick, pad, look, button
 var _said := ""
 var _more := ""
 var _say_t := 0.0
@@ -56,9 +57,7 @@ func _ready() -> void:
 
 
 func clear_input() -> void:
-	_stick_id = -1
-	_pad_id = -1
-	_look_id = -1
+	_fingers.clear()
 	stick = Vector2.ZERO
 	look = Vector2.ZERO
 	aiming = false
@@ -98,61 +97,102 @@ func _small(i: int) -> Rect2:
 	return Rect2(Vector2(size.x - (128 * (i + 1) + 14) * _unit, 14 * _unit), Vector2(118, 46) * _unit)
 
 
+func _notification(what: int) -> void:
+	# A call or the home button can swallow the moment the fingers lift.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		clear_input()
+
+
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			_press(e.index, e.position)
 		else:
-			_release(e.index)
-	elif e is InputEventScreenDrag:
-		if e.index == _stick_id:
-			stick = ((e.position - _stick_from) / (78.0 * _unit)).limit_length(1.0) * Vector2(1, -1)
-		elif e.index == _look_id:
-			look += e.relative / _unit
-		elif e.index == _pad_id and aiming:
-			var d: Vector2 = (e.position - _pad_from) / _unit
-			power = clampf(0.12 + maxf(0.0, -d.y) / 230.0, 0.0, 1.0)
-			side = clampf(d.x / 190.0, -0.8, 0.8)
+			_release(e.index, e.canceled)
+	elif e is InputEventScreenDrag and _fingers.has(e.index):
+		_drag(_fingers[e.index], e.position)
+
+
+func _has(job: String) -> bool:
+	return _fingers.values().any(func(f: Dictionary) -> bool: return f.job == job)
 
 
 func _press(id: int, p: Vector2) -> void:
+	if _fingers.has(id):
+		_release(id, true)
+	_fingers[id] = {"job": _job(p), "from": p, "at": p}
+
+
+## Decides what a new finger is for, and does what its button says.
+func _job(p: Vector2) -> String:
 	for i in 5:
 		if not driving and _slot(i).grow(3).has_point(p):
 			picked.emit(COLORS.keys()[i])
-			return
+			return "button"
 	if _small(0).has_point(p):
 		quality_pressed.emit()
-	elif _small(1).has_point(p):
+		return "button"
+	if _small(1).has_point(p):
 		reset_pressed.emit()
-	elif _pad().grow(12).has_point(p):
+		return "button"
+	if _pad().grow(12).has_point(p):
+		if _has("pad"):
+			return "look" # someone is already aiming
 		if driving or not can_throw:
 			tapped.emit()
-		else:
-			_pad_id = id
-			_pad_from = p
-			aiming = true
-			power = 0.12
-			side = 0.0
-	elif (not driving or pilot == "robot") and _jump().grow(8).has_point(p):
+			return "button"
+		aiming = true
+		power = 0.12
+		side = 0.0
+		return "pad"
+	if (not driving or pilot == "robot") and _jump().grow(8).has_point(p):
 		jumped.emit()
-	elif p.x < size.x * 0.45 and _stick_id < 0:
-		_stick_id = id
-		_stick_from = p
+		return "button"
+	if p.x < size.x * 0.45 and not _has("stick"):
 		stick = Vector2.ZERO
-	elif _look_id < 0:
-		_look_id = id
+		return "stick"
+	return "look"
 
 
-func _release(id: int) -> void:
-	if id == _stick_id:
-		_stick_id = -1
+func _drag(f: Dictionary, p: Vector2) -> void:
+	var moved: Vector2 = p - f.at
+	if f.job == "button": # a thumb resting on a button may start to look around
+		if p.distance_to(f.from) < 14.0 * _unit:
+			return
+		f.job = "look"
+		f.at = p
+		return
+	var from: Vector2 = f.from
+	match f.job:
+		"stick":
+			stick = ((p - from) / (78.0 * _unit)).limit_length(1.0) * Vector2(1, -1)
+		"pad":
+			if aiming:
+				var d := (p - from) / _unit
+				power = clampf(0.12 + maxf(0.0, -d.y) / 230.0, 0.0, 1.0)
+				side = clampf(d.x / 190.0, -0.8, 0.8)
+		"look":
+			var free := _fingers.values().filter(func(o: Dictionary) -> bool: return o.job == "look")
+			look += moved / _unit / free.size()
+			if free.size() == 2:
+				var other: Dictionary = free[0] if is_same(free[1], f) else free[1]
+				var before: float = (f.at as Vector2).distance_to(other.at)
+				var now := p.distance_to(other.at)
+				if before > 40.0 * _unit and now > 40.0 * _unit:
+					zoom = clampf(zoom * before / now, 0.65, 1.7)
+	f.at = p
+
+
+func _release(id: int, canceled := false) -> void:
+	if not _fingers.has(id):
+		return
+	var job: String = _fingers[id].job
+	_fingers.erase(id)
+	if job == "stick":
 		stick = Vector2.ZERO
-	elif id == _look_id:
-		_look_id = -1
-	elif id == _pad_id:
-		_pad_id = -1
-		if aiming:
-			aiming = false
+	elif job == "pad" and aiming:
+		aiming = false
+		if not canceled: # the phone took the touch away: keep the cube
 			thrown.emit(0.45 if power < 0.16 else power, side)
 
 
@@ -176,7 +216,10 @@ func _draw() -> void:
 	_text(Vector2(18, 220) * u, place, 22, INK)
 	_text(Vector2(18, 244) * u, "%d of %d places found" % [found.size(), map.landmarks.size() if map else 0], 18, Color(INK, 0.8))
 	# joystick
-	var home := _stick_from if _stick_id >= 0 else Vector2(150 * u, size.y - 130 * u)
+	var home := Vector2(150 * u, size.y - 130 * u)
+	for f: Dictionary in _fingers.values():
+		if f.job == "stick":
+			home = f.from
 	draw_circle(home, 78 * u, Color(0.03, 0.07, 0.08, 0.35))
 	draw_arc(home, 78 * u, 0, TAU, 40, Color(INK, 0.4), 2.0, true)
 	draw_circle(home + stick * Vector2(1, -1) * 56 * u, 32 * u, Color(INK, 0.75))
