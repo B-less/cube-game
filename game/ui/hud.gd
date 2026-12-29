@@ -10,6 +10,7 @@ signal thrown(power: float, side: float)
 signal tapped
 signal jumped
 signal quality_pressed
+signal map_tapped
 signal reset_pressed
 signal picked(kind: String)
 
@@ -36,6 +37,7 @@ var map: WorldMap
 var at := Vector3.ZERO
 var yaw := 0.0
 var found := {}
+var route_colour := Color("45f9e3")
 var dock_retry := false
 var dock_won := false
 var dock_title := ""
@@ -75,6 +77,10 @@ func _process(dt: float) -> void:
 	_unit = clampf(size.y / 720.0, 0.6, 1.6)
 	_say_t = maxf(0.0, _say_t - dt)
 	queue_redraw()
+
+
+func _map_rect() -> Rect2:
+	return Rect2(Vector2(18, 18) * _unit, Vector2(176, 176) * _unit)
 
 
 func _pad() -> Rect2:
@@ -148,6 +154,8 @@ func _job(p: Vector2) -> String:
 	if (not driving or pilot == "robot") and _jump().grow(8).has_point(p):
 		jumped.emit()
 		return "button"
+	if _map_rect().has_point(p):
+		return "map"
 	if p.x < size.x * 0.45 and not _has("stick"):
 		stick = Vector2.ZERO
 		return "stick"
@@ -156,6 +164,10 @@ func _job(p: Vector2) -> String:
 
 func _drag(f: Dictionary, p: Vector2) -> void:
 	var moved: Vector2 = p - f.at
+	if f.job == "map": # keep the left side usable as a stick
+		if p.distance_to(f.from) < 8 * _unit:
+			return
+		f.job = "look" if _has("stick") else "stick"
 	if f.job == "button": # a thumb resting on a button may start to look around
 		if p.distance_to(f.from) < 14.0 * _unit:
 			return
@@ -188,6 +200,8 @@ func _release(id: int, canceled := false) -> void:
 		return
 	var job: String = _fingers[id].job
 	_fingers.erase(id)
+	if job == "map" and not canceled:
+		map_tapped.emit()
 	if job == "stick":
 		stick = Vector2.ZERO
 	elif job == "pad" and aiming:
@@ -212,9 +226,10 @@ func _draw() -> void:
 	var u := _unit
 	_button(_small(0), quality)
 	_button(_small(1), "Retry" if dock_retry else "Restart")
-	_map(Rect2(Vector2(18, 18) * u, Vector2(176, 176) * u))
+	_map(_map_rect())
 	_text(Vector2(18, 220) * u, place, 22, INK)
 	_text(Vector2(18, 244) * u, "%d of %d places found" % [found.size(), map.landmarks.size() if map else 0], 18, Color(INK, 0.8))
+	_text(Vector2(18, 267) * u, "Tap map for crossings", 17, INK)
 	# joystick
 	var home := Vector2(150 * u, size.y - 130 * u)
 	for f: Dictionary in _fingers.values():
@@ -278,7 +293,7 @@ func _dock_label() -> void:
 		return
 	var x := minf((size.x - width) * 0.5, right - width)
 	var bar := Rect2(x, 14 * u, width, 71 * u)
-	var accent := Color("ffb43c") if dock_won else Color("45f9e3")
+	var accent := Color("ffb43c") if dock_won else route_colour
 	draw_rect(bar, Color(0.025, 0.07, 0.1, 0.87))
 	draw_rect(Rect2(bar.position, Vector2(4 * u, bar.size.y)), accent)
 	_text(bar.position + Vector2(0, 26 * u), dock_title, 20, accent, HORIZONTAL_ALIGNMENT_CENTER, width)
@@ -313,9 +328,10 @@ func _map(r: Rect2) -> void:
 		draw_rect(Rect2(edge - Vector2(4, 4) * _unit, Vector2(8, 8) * _unit), Color(LIME, 0.35) if found.has(m.name) else LIME)
 	if dock_hint != "" and not dock_won:
 		var target: Vector2 = spot.call(Vector2(dock_target.x, dock_target.z))
-		target = target.clamp(inner.position, inner.end)
-		draw_line(mid, target, Color("45f9e3"), 2.0 * _unit)
-		draw_circle(target, 5.0 * _unit, Color("45f9e3"))
+		var offset := target - mid
+		target = mid + offset / maxf(1, maxf(absf(offset.x), absf(offset.y)) / (inner.size.x * 0.5))
+		draw_line(mid, target, route_colour, 2.0 * _unit)
+		draw_circle(target, 5.0 * _unit, route_colour)
 	draw_colored_polygon([mid + Vector2(0, -9) * _unit, mid + Vector2(6, 7) * _unit, mid + Vector2(-6, 7) * _unit], INK)
 	draw_rect(r, Color(INK, 0.4), false, 2.0)
 

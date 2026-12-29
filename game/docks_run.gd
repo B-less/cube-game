@@ -12,6 +12,7 @@ var phase := Phase.IDLE
 var method := ""
 var save_path := "user://docks.cfg"
 var earned := false
+var _parts := ConfigFile.new()
 var wing: MeshInstance3D
 var _lane: MeshInstance3D
 var _car: Vehicle
@@ -29,9 +30,20 @@ func setup(game: Node) -> void:
 	wing = Art.new().wing()
 	wing.visible = false
 	_car.add_child(wing)
-	var config := ConfigFile.new()
-	if config.load(save_path) == OK:
-		earned = config.get_value("parts", "dock_wing", false) == true
+	_parts.load(save_path)
+	earned = has_part("dock_wing")
+
+
+func has_part(id: String) -> bool:
+	return _parts.get_value("parts", id, false) == true
+
+
+func save_part(id: String) -> bool:
+	_parts.set_value("parts", id, true)
+	if _parts.save(save_path) == OK:
+		return true
+	_parts.erase_section_key("parts", id)
+	return false
 
 
 func reset() -> void:
@@ -118,9 +130,7 @@ func _advance(g: Node, p: Vector3, dx: float) -> void:
 	_new_part = not earned
 	if _new_part or not _saved:
 		earned = true
-		var config := ConfigFile.new()
-		config.set_value("parts", "dock_wing", true)
-		_saved = config.save(save_path) == OK
+		_saved = save_part("dock_wing")
 		if not _saved:
 			push_warning("Couldn't save Dock Wing. Cross again to retry saving.")
 

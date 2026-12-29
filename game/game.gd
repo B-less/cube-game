@@ -7,6 +7,7 @@ enum It { POCKET, WIND, AIR, READY, ROOF, DRIVE, FOLD }
 const GRAVITY := 17.0
 const RUN := 8.2
 
+var crossings := preload("res://game/crossings/crossings.gd").new()
 var docks := preload("res://game/docks_run.gd").new()
 var look := Look.new()
 var world := World.new()
@@ -95,7 +96,7 @@ func _ready() -> void:
 	hud.thrown.connect(_throw)
 	hud.tapped.connect(fold)
 	hud.jumped.connect(_jump)
-	hud.reset_pressed.connect(restart)
+	hud.reset_pressed.connect(crossings.retry.bind(self))
 	hud.picked.connect(pick)
 	hud.quality_pressed.connect(func() -> void:
 		look.set_quality((look.quality + 1) % 3)
@@ -104,11 +105,13 @@ func _ready() -> void:
 	look.load_quality()
 	hud.quality = Look.NAMES[look.quality]
 	docks.setup(self)
+	crossings.setup(self)
 	restart()
 
 
 func restart() -> void:
 	docks.reset()
+	crossings.reset()
 	hud.clear_input()
 	cam_pitch = 0.2
 	cam_far = 4.0
@@ -351,6 +354,7 @@ func _process(real: float) -> void:
 	_places()
 	world.focus = body.pos if me == Me.DRIVE else pos
 	docks.update(self, real)
+	crossings.update(self, real)
 	hud.at = world.focus
 	hud.yaw = cam_yaw
 	hud.driving = me == Me.DRIVE
@@ -382,7 +386,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				fold()
 		KEY_F when e.pressed: fold()
 		KEY_SPACE when e.pressed: _jump()
-		KEY_R when e.pressed: restart()
+		KEY_R when e.pressed: crossings.retry(self)
 		KEY_G when e.pressed: hud.quality_pressed.emit()
 		KEY_1 when e.pressed: pick("car")
 		KEY_2 when e.pressed: pick("bike")
