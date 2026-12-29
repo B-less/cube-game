@@ -33,6 +33,11 @@ var map: WorldMap
 var at := Vector3.ZERO
 var yaw := 0.0
 var found := {}
+var dock_retry := false
+var dock_won := false
+var dock_title := ""
+var dock_hint := ""
+var dock_target := Vector3.ZERO
 
 var _stick_id := -1
 var _stick_from := Vector2.ZERO
@@ -48,6 +53,16 @@ var _unit := 1.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
+
+
+func clear_input() -> void:
+	_stick_id = -1
+	_pad_id = -1
+	_look_id = -1
+	stick = Vector2.ZERO
+	look = Vector2.ZERO
+	aiming = false
+	_say_t = 0.0
 
 
 func say(text: String, more := "", seconds := 2.6) -> void:
@@ -156,7 +171,7 @@ func _button(r: Rect2, s: String, on := false) -> void:
 func _draw() -> void:
 	var u := _unit
 	_button(_small(0), quality)
-	_button(_small(1), "Restart")
+	_button(_small(1), "Retry" if dock_retry else "Restart")
 	_map(Rect2(Vector2(18, 18) * u, Vector2(176, 176) * u))
 	_text(Vector2(18, 220) * u, place, 22, INK)
 	_text(Vector2(18, 244) * u, "%d of %d places found" % [found.size(), map.landmarks.size() if map else 0], 18, Color(INK, 0.8))
@@ -202,12 +217,30 @@ func _draw() -> void:
 		var back := 130.0 * u if pilot == "robot" else 0.0
 		_text(Vector2(size.x - 420 * u - back, size.y - 60 * u), str(roundi(speed * 3.6)), 74, INK, HORIZONTAL_ALIGNMENT_RIGHT, 150 * u)
 		_text(Vector2(size.x - 262 * u - back, size.y - 60 * u), "km/h", 22, INK)
-	if clock != "":
+	if dock_hint != "":
+		_dock_label()
+	elif clock != "":
 		_text(Vector2(0, 46 * u), clock, 28, LIME, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if _say_t > 0.0:
 		var a := minf(1.0, _say_t * 3.0)
 		_text(Vector2(0, size.y * 0.26), _said, 46, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		_text(Vector2(0, size.y * 0.26 + 34 * u), _more, 25, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+func _dock_label() -> void:
+	var u := _unit
+	var right := _small(1).position.x - 10 * u
+	var width := minf(418.0 * u, right - 206 * u)
+	if width < 200 * u:
+		return
+	var x := minf((size.x - width) * 0.5, right - width)
+	var bar := Rect2(x, 14 * u, width, 71 * u)
+	var accent := Color("ffb43c") if dock_won else Color("45f9e3")
+	draw_rect(bar, Color(0.025, 0.07, 0.1, 0.87))
+	draw_rect(Rect2(bar.position, Vector2(4 * u, bar.size.y)), accent)
+	_text(bar.position + Vector2(0, 26 * u), dock_title, 20, accent, HORIZONTAL_ALIGNMENT_CENTER, width)
+	var px := minf(25.0, (width / u - 16.0) * 25 / FONT.get_string_size(dock_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x)
+	_text(bar.position + Vector2(0, 55 * u), dock_hint, px, INK, HORIZONTAL_ALIGNMENT_CENTER, width)
 
 
 ## Small map: streets around the player, jump ramps in yellow, places as cubes.
@@ -235,6 +268,11 @@ func _map(r: Rect2) -> void:
 		var p: Vector2 = spot.call(Vector2(m.pos.x, m.pos.z))
 		var edge := p.clamp(inner.position, inner.end)
 		draw_rect(Rect2(edge - Vector2(4, 4) * _unit, Vector2(8, 8) * _unit), Color(LIME, 0.35) if found.has(m.name) else LIME)
+	if dock_hint != "" and not dock_won:
+		var target: Vector2 = spot.call(Vector2(dock_target.x, dock_target.z))
+		target = target.clamp(inner.position, inner.end)
+		draw_line(mid, target, Color("45f9e3"), 2.0 * _unit)
+		draw_circle(target, 5.0 * _unit, Color("45f9e3"))
 	draw_colored_polygon([mid + Vector2(0, -9) * _unit, mid + Vector2(6, 7) * _unit, mid + Vector2(-6, 7) * _unit], INK)
 	draw_rect(r, Color(INK, 0.4), false, 2.0)
 

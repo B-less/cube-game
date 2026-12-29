@@ -26,6 +26,7 @@ var road_rects: Array[Rect2] = []
 var landmarks: Array[Dictionary] = []
 var big: Array[AABB] = [] # seen from far away
 var parked: Array[Transform3D] = []
+var docks: Dictionary # start, ramp, crest, lip, land and end of the first crossing
 var spawn := Vector3.ZERO
 var bridge := {} # the one the player has laid: a, b, width, run, length2
 var spawn_yaw := 0.0
@@ -274,6 +275,7 @@ func _outer_roads() -> void:
 # ================================================================ the city
 func _city(m: Dictionary) -> void:
 	spawn = m.spawn
+	docks = m.docks
 	spawn_yaw = m.spawn_yaw
 	for r: Dictionary in m.ramps:
 		_ramp(r.a, r.b, r.width)
