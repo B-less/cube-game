@@ -21,7 +21,8 @@ class Track:
 var _tracks: Array[Track] = []
 
 
-func setup(parts: Array[Dictionary]) -> void:
+## `rise` 1 builds from the ground up instead of front to back, for tall things.
+func setup(parts: Array[Dictionary], rise := 0.0) -> void:
 	_tracks.clear()
 	for i in parts.size():
 		var part := parts[i]
@@ -40,7 +41,7 @@ func setup(parts: Array[Dictionary]) -> void:
 
 		# The frame spreads fore and aft. Matching left and right parts open
 		# together, starting at the nose and racing back towards the camera.
-		var wave := clampf(0.5 - p.z / 4.7, 0.0, 1.0)
+		var wave := lerpf(clampf(0.5 - p.z / 4.7, 0.0, 1.0), clampf(p.y / 3.2, 0.0, 1.0), rise)
 		var open := Vector3(side * 0.95, 0.65, signf(p.z) * 0.26)
 		var turn := Quaternion(Vector3.BACK, -side * 1.12)
 		var finish := 0.58 + 0.20 * wave
@@ -65,6 +66,9 @@ func setup(parts: Array[Dictionary]) -> void:
 				turn = Quaternion(Vector3.UP, side * 0.6)
 				finish = 0.91 + 0.09 * wave
 				duration = 0.36
+		if rise > 0.0: # legs first, head last, whatever the group
+			finish = lerpf(finish, 0.30 + 0.60 * wave + finish * 0.10, rise)
+			duration = minf(duration, finish)
 		track.first = finish - duration
 		track.rate = 1.0 / duration
 		track.shoulder = p + open

@@ -8,10 +8,12 @@ signal tapped
 signal jumped
 signal quality_pressed
 signal reset_pressed
+signal picked(kind: String)
 
 const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
 const INK := Color(0.95, 0.96, 0.92)
 const LIME := Color(0.80, 1.0, 0.28)
+const COLORS := {"car": Color(0.80, 1.0, 0.28), "bike": Color(1.0, 0.50, 0.34), "glider": Color(0.40, 0.92, 1.0), "robot": Color(1.0, 0.80, 0.25), "bridge": Color(0.92, 0.94, 0.98)}
 const RED := Color(1.0, 0.38, 0.28)
 
 var stick := Vector2.ZERO
@@ -21,6 +23,8 @@ var power := 0.0
 var side := 0.0
 var driving := false
 var can_throw := true
+var kind := "car"
+var pilot := "" # what the player is riding now
 var speed := 0.0
 var place := ""
 var quality := "Medium"
@@ -69,6 +73,12 @@ func _jump() -> Rect2:
 	return Rect2(_pad().position - Vector2(s + 24 * _unit, -54 * _unit), Vector2(s, s))
 
 
+## The five cubes, in a column along the right edge above the pad.
+func _slot(i: int) -> Rect2:
+	var s := Vector2(112, 50) * _unit
+	return Rect2(Vector2(size.x - s.x - 34 * _unit, _pad().position.y - (5 - i) * (s.y + 8 * _unit) - 10 * _unit), s)
+
+
 func _small(i: int) -> Rect2:
 	return Rect2(Vector2(size.x - (128 * (i + 1) + 14) * _unit, 14 * _unit), Vector2(118, 46) * _unit)
 
@@ -91,6 +101,10 @@ func _input(e: InputEvent) -> void:
 
 
 func _press(id: int, p: Vector2) -> void:
+	for i in 5:
+		if not driving and _slot(i).grow(3).has_point(p):
+			picked.emit(COLORS.keys()[i])
+			return
 	if _small(0).has_point(p):
 		quality_pressed.emit()
 	elif _small(1).has_point(p):
@@ -104,7 +118,7 @@ func _press(id: int, p: Vector2) -> void:
 			aiming = true
 			power = 0.12
 			side = 0.0
-	elif not driving and _jump().grow(8).has_point(p):
+	elif (not driving or pilot == "robot") and _jump().grow(8).has_point(p):
 		jumped.emit()
 	elif p.x < size.x * 0.45 and _stick_id < 0:
 		_stick_id = id
@@ -153,8 +167,8 @@ func _draw() -> void:
 	draw_circle(home + stick * Vector2(1, -1) * 56 * u, 32 * u, Color(INK, 0.75))
 	# cube pad
 	var pad := _pad()
-	var hot := aiming and power > 0.93
-	var c := RED if hot else LIME
+	var hot := aiming and power > 0.93 and kind in ["car", "bike"]
+	var c: Color = RED if hot else COLORS[kind]
 	draw_rect(pad, Color(0.03, 0.07, 0.08, 0.6))
 	draw_rect(pad, c, false, 3.0)
 	var m := pad.get_center() - Vector2(0, 14 * u)
@@ -171,13 +185,23 @@ func _draw() -> void:
 		var bar := Rect2(pad.position + Vector2(-16 * u, pad.size.y * (1.0 - power)), Vector2(8 * u, pad.size.y * power))
 		draw_rect(bar, c)
 	if not driving:
+		for i in 5:
+			var id: String = COLORS.keys()[i]
+			var q := _slot(i)
+			var on := id == kind
+			draw_rect(q, Color(0.03, 0.07, 0.08, 0.72 if on else 0.42))
+			draw_rect(q, Color(COLORS[id], 1.0 if on else 0.35), false, 2.5 if on else 1.5)
+			draw_rect(Rect2(q.position + Vector2(10, 17) * u, Vector2(16, 16) * u), Color(COLORS[id], 1.0 if can_throw or on else 0.4))
+			_text(q.position + Vector2(34, 33) * u, id.capitalize(), 21, Color(INK, 1.0 if on else 0.75))
+	if not driving or pilot == "robot":
 		var j := _jump()
 		draw_circle(j.get_center(), j.size.x / 2.0, Color(0.03, 0.07, 0.08, 0.5))
 		draw_arc(j.get_center(), j.size.x / 2.0, 0, TAU, 40, Color(INK, 0.5), 2.0, true)
 		_text(j.position + Vector2(0, j.size.y * 0.58), "Jump", 23, INK, HORIZONTAL_ALIGNMENT_CENTER, j.size.x)
-	else:
-		_text(Vector2(size.x - 420 * u, size.y - 60 * u), str(roundi(speed * 3.6)), 74, INK, HORIZONTAL_ALIGNMENT_RIGHT, 150 * u)
-		_text(Vector2(size.x - 262 * u, size.y - 60 * u), "km/h", 22, INK)
+	if driving:
+		var back := 130.0 * u if pilot == "robot" else 0.0
+		_text(Vector2(size.x - 420 * u - back, size.y - 60 * u), str(roundi(speed * 3.6)), 74, INK, HORIZONTAL_ALIGNMENT_RIGHT, 150 * u)
+		_text(Vector2(size.x - 262 * u - back, size.y - 60 * u), "km/h", 22, INK)
 	if clock != "":
 		_text(Vector2(0, 46 * u), clock, 28, LIME, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if _say_t > 0.0:

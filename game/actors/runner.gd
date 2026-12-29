@@ -11,6 +11,7 @@ const UPPER := ["spine_01", "spine_02", "spine_03", "neck_01", "Head", "clavicle
 
 var skeleton: Skeleton3D
 var tree: AnimationTree
+var rider := RiderPose.new()
 var _model: Node3D
 var _hand := -1
 var _speed := 0.0
@@ -29,6 +30,9 @@ func _ready() -> void:
 		player.get_animation(P + id).loop_mode = Animation.LOOP_LINEAR
 	_dress()
 	_build_tree(player)
+	rider.influence = 0.0
+	rider.active = false
+	skeleton.add_child(rider)
 
 
 func _dress() -> void:
@@ -164,6 +168,15 @@ func move(speed: float, airborne: bool, seated: bool, dt: float) -> void:
 	tree.set("parameters/pace/scale", clampf(_speed / 7.2, 1.0, 1.25) if _speed > 6.0 else 1.0)
 	tree.set("parameters/air/blend_amount", _air)
 	tree.set("parameters/drive/blend_amount", _seat)
+
+
+## Take hold of a bike. The points are in the runner's space, left then right.
+func grip(on: bool, dt: float, grips: Array[Vector3] = [], pegs: Array[Vector3] = []) -> void:
+	rider.influence = move_toward(rider.influence, float(on), dt * 6.0)
+	rider.active = rider.influence > 0.0
+	if on:
+		rider.grips = grips
+		rider.pegs = pegs
 
 
 func play(shot: String) -> void:

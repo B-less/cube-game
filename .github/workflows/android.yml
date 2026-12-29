@@ -84,6 +84,8 @@ jobs:
 
       - name: Test the world and the driving
         run: timeout 300 ~/godot/godot --headless --path . -s tests/run.gd
+      - name: Play every cube
+        run: timeout 300 ~/godot/godot --headless --fixed-fps 60 --path . -s tests/play.gd
 
       - name: Build the APK
         run: |
@@ -100,7 +102,7 @@ jobs:
           retention-days: 14
 
       - name: Put it on the Releases page
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/open-world')
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/open-world' || github.ref == 'refs/heads/claude/vehicles')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

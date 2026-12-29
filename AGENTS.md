@@ -24,7 +24,11 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 | Materials, sun, sky, graphics levels | `game/gfx/look.gd` |
 | Car physics | `game/car/car_physics.gd` |
 | How the parts fly together (GPT) | `game/car/forming.gd` |
-| Car model and doors | `game/car/car.gd`, made by `tools/make_car.py` in Blender |
+| Vehicles you ride: seats, wheels, doors, robot legs | `game/car/vehicle.gd` (`KINDS` lists them all) |
+| Bridge | `game/car/bridge.gd`, and `bridge` in `game/world/world_map.gd` |
+| Glider flight, robot walking | `game/car/glider_physics.gd`, `game/car/robot_physics.gd` |
+| Rider's hands and feet on the bike | `game/actors/rider_pose.gd` |
+| Blender models | `tools/make_car.py`, `tools/make_vehicles.py`, helpers in `tools/kit.py` |
 | Runner model and animations | `game/actors/runner.gd` |
 | Touch controls, small map | `game/ui/hud.gd` |
 | Sounds, made in code | `game/sounds.gd` |
@@ -62,9 +66,9 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 ## Next tasks
 - [ ] **GPT:** the first playable run from its design: one ramp, one gap, jump it or bridge it. Add a reason to come back that is not a race: parts you win and see click into your car.
 - [ ] **GPT:** more life in the city: shop signs, market stalls, alleys, different roof routes in each district.
-- [ ] **Claude:** bridge cube, with an edge that snaps to `WorldMap.gaps`.
-- [ ] **Claude:** bike cube, with the runner landing on the seat.
-- [ ] Glider cube, then the giant robot cube.
+- [x] **Claude:** bridge cube, with an edge that snaps to `WorldMap.gaps`.
+- [x] **Claude:** bike cube, with the runner landing on the seat.
+- [x] **Claude:** glider cube, then the giant robot cube.
 - [ ] Speed on low-cost tablets, once the owner has tried the APK.
 
 ## Log
@@ -72,3 +76,4 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Claude: Godot project, trial rules, test program, playable viewer, and Claude's trial entries.
 - [x] GPT submitted all four trials, ran the Godot 4.5 tests and [reviewed Claude’s entries](trials/scores/gpt_judges_claude.md).
 - Claude: judged GPT's trials. Built the open world in Godot with RIFTLINE's graphics, GPT's city and forming, a Blender car, roof grip, tests and the APK build. Changed one line of GPT's forming so parts lock harder.
+- Claude: modelled the bike, glider, giant robot and bridge in Blender and made all four work in the game, with a cube picker. Added `tests/play.gd`, which throws, rides and folds every cube in the real game.
