@@ -13,9 +13,12 @@ extends RefCounted
 
 signal changed
 
-const SLOTS := {"paint": "Paint", "wheels": "Wheels", "wing": "Wing", "glow": "Glow", "engine": "Engine",
+const SLOTS := {"runner": "Character", "paint": "Paint", "wheels": "Wheels", "wing": "Wing", "glow": "Glow", "engine": "Engine",
 	"jets": "Jets", "lights": "Lights", "robot": "Robot", "glider": "Glider"}
 const CATALOG := {
+	"runner_relay": {"slot": "runner", "name": "Relay", "start": true}, # the first one is what a new player gets
+	"runner_comet": {"slot": "runner", "name": "Comet", "start": true},
+	"runner_suit": {"slot": "runner", "name": "Cube suit", "start": true},
 	"paint_coral": {"slot": "paint", "name": "Coral", "start": true, "color": Color(0.60, 0.05, 0.03)},
 	"paint_night": {"slot": "paint", "name": "Night", "places": 1, "color": Color(0.030, 0.034, 0.055)},
 	"paint_aqua": {"slot": "paint", "name": "Docks aqua", "places": 3, "color": Color(0.0, 0.30, 0.36)},
@@ -59,7 +62,8 @@ func _init() -> void:
 	for id: String in CATALOG:
 		if CATALOG[id].get("start", false):
 			owned[id] = true
-			_fitted[CATALOG[id].slot] = id
+			if not _fitted.has(CATALOG[id].slot):
+				_fitted[CATALOG[id].slot] = id
 
 
 func has(id: String) -> bool:

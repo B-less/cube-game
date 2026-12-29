@@ -69,6 +69,15 @@ func _go() -> void:
 	_check("they start side by side", a.pos.distance_to(b.pos) > 1.0 and a.pos.distance_to(b.pos) < 3.0, "%.1f m" % a.pos.distance_to(b.pos))
 	_check("a friend wears their own paint", await _until(func() -> bool: return fa.parts.fitted("paint") == "paint_aqua", 3.0) and b.parts.fitted("paint") == "paint_coral")
 
+	_check("a friend is seen as their character", fa.runner.who == "runner_relay" and fb.runner.who == "runner_relay")
+	b.parts.fit("runner_comet")
+	_check("and changes while you play", await _until(func() -> bool: return fb.runner.who == "runner_comet", 3.0) and a.runner.who == "runner_relay")
+	fb.wear({"paint": "paint_coral"})
+	_check("an older game still shows as the suit", fb.runner.who == Runner.SUIT)
+	fb.wear({"runner": "runner_comet"})
+	fb.wear({"runner": "engine_turbo"})
+	_check("a wrong character changes nothing", fb.runner.who == "runner_comet")
+
 	for net: Net in [a.online.net, b.online.net]: # from here on, a poor phone signal
 		net.lag = 0.12
 		net.jitter = 0.10

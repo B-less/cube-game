@@ -1,19 +1,32 @@
 class_name Runner
 extends Node3D
-## The player's body: the CC0 Quaternius character that RIFTLINE uses, with its
-## real run, jump, roll and driving animations, dressed for this game.
+## The player's body. Every character moves with the run, jump, roll and driving
+## animations of the CC0 Quaternius skeleton that RIFTLINE uses.
+## To add a character: fit it to tools/rig.json, pack it with tools/pack_character.py,
+## then add one line to BODIES and one to Parts.CATALOG with the same id.
 
 const MODEL := preload("res://assets/characters/UAL1_Standard.fbx")
 const OUTFIT := preload("res://game/actors/outfit.gdshader")
+const SKIN := preload("res://game/actors/body.gdshader")
+const BODIES := {
+	"runner_relay": preload("res://assets/characters/relay.glb"), # by GPT
+	"runner_comet": preload("res://assets/characters/comet.glb"),
+}
+const SUIT := "runner_suit" # the first look of the game, built here from simple shapes
 const P := "Armature|"
 const LOOPS := ["Idle", "Walk", "Jog_Fwd", "Sprint", "Driving"]
 const UPPER := ["spine_01", "spine_02", "spine_03", "neck_01", "Head", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r"]
 
 var skeleton: Skeleton3D
 var tree: AnimationTree
+var who := ""
 var _bright: Array[StandardMaterial3D] = [] # the coloured parts of the suit
+var _look: ShaderMaterial # of a character with its own body
+var _worn: Array[Node] = []
+var _trim := Color(0, 0, 0, 0)
 var rider := RiderPose.new()
 var _model: Node3D
+var _dummies: Array[MeshInstance3D] = [] # the plain body under the suit
 var _hand := -1
 var _speed := 0.0
 var _air := 0.0
@@ -29,11 +42,50 @@ func _ready() -> void:
 	var player: AnimationPlayer = _model.find_children("*", "AnimationPlayer", true, false)[0]
 	for id: String in LOOPS:
 		player.get_animation(P + id).loop_mode = Animation.LOOP_LINEAR
-	_dress()
+	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		mi.visible = false
+		_dummies.append(mi)
+	become("runner_relay" if who == "" else who)
 	_build_tree(player)
 	rider.influence = 0.0
 	rider.active = false
 	skeleton.add_child(rider)
+
+
+## Change character. Works at any time, also in the middle of a jump.
+func become(id: String) -> void:
+	if not BODIES.has(id):
+		id = SUIT
+	if skeleton == null: # not in the game yet
+		who = id
+		return
+	if who == id and not _worn.is_empty():
+		return
+	who = id
+	for old in _worn:
+		old.queue_free()
+	_worn.clear()
+	_bright.clear()
+	_look = null
+	for mi in _dummies:
+		mi.visible = id == SUIT
+	if id == SUIT:
+		_dress()
+	else:
+		var scene: Node = (BODIES[id] as PackedScene).instantiate()
+		var from: MeshInstance3D = scene.find_children("*", "MeshInstance3D", true, false)[0]
+		var body := MeshInstance3D.new()
+		_look = ShaderMaterial.new()
+		_look.shader = SKIN
+		body.mesh = from.mesh
+		body.skin = from.skin # finds the bones by name, so it fits this skeleton too
+		body.material_override = _look
+		scene.free()
+		skeleton.add_child(body)
+		body.skeleton = NodePath("..")
+		_worn.append(body)
+	if _trim.a > 0.0:
+		tint(_trim)
 
 
 func _dress() -> void:
@@ -43,7 +95,7 @@ func _dress() -> void:
 	cloth.set_shader_parameter("col_a", Color(0.14, 0.17, 0.20))
 	cloth.set_shader_parameter("col_b", Color(0.19, 0.22, 0.25))
 	cloth.set_shader_parameter("pattern_scale", 2.0)
-	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+	for mi in _dummies:
 		mi.material_override = cloth
 	var white := _mat(Color(0.82, 0.83, 0.80), 0.35)
 	var coral := _mat(Color(0.82, 0.24, 0.14), 0.55)
@@ -71,8 +123,14 @@ func _dress() -> void:
 		_ball(_on("foot_" + s), coral, Vector3(0, 0.07, -0.01), Vector3(0.062, 0.12, 0.062))
 
 
-## A suit in another colour, for friends.
+## Lights and trim in another colour, for friends.
 func tint(c: Color) -> void:
+	_trim = c
+	if _look != null:
+		_look.set_shader_parameter("trim", c)
+		_look.set_shader_parameter("own_trim", 1.0)
+	if _bright.is_empty():
+		return
 	_bright[0].albedo_color = c.darkened(0.15)
 	_bright[1].albedo_color = c
 	_bright[1].emission = c
@@ -90,6 +148,7 @@ func _on(bone: String) -> BoneAttachment3D:
 	var a := BoneAttachment3D.new()
 	a.bone_name = bone
 	skeleton.add_child(a)
+	_worn.append(a)
 	return a
 
 
@@ -174,6 +233,8 @@ func move(speed: float, airborne: bool, seated: bool, dt: float) -> void:
 	_air = move_toward(_air, float(airborne), dt * 7.0)
 	_seat = move_toward(_seat, float(seated), dt * 5.0)
 	tree.set("parameters/move/blend_position", _speed)
+	if _look != null:
+		_look.set_shader_parameter("wind", 0.25 + minf(_speed / 8.0, 1.0) * 0.75)
 	tree.set("parameters/pace/scale", clampf(_speed / 7.2, 1.0, 1.25) if _speed > 6.0 else 1.0)
 	tree.set("parameters/air/blend_amount", _air)
 	tree.set("parameters/drive/blend_amount", _seat)

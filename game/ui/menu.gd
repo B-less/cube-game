@@ -7,6 +7,7 @@ signal resumed
 signal restart_pressed
 signal title_pressed
 signal visit_pressed(id: int)
+signal character_pressed
 signal quality_picked(level: int)
 
 var parts: Parts
@@ -66,6 +67,7 @@ func title() -> void:
 		on_title = false
 		play_pressed.emit()).name = "Play"
 	_add("Play with friends", friends)
+	_add("Character", func() -> void: character_pressed.emit()).name = "Character"
 	_add("Settings", settings)
 	_box.add_child(GameSkin.label("%d places found    %d of %d parts won" % [parts.found.size(), parts.score().x, parts.score().y], 23, Color(GameSkin.INK, 0.75)))
 

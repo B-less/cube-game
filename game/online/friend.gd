@@ -145,6 +145,8 @@ func hear(b: PackedByteArray) -> void:
 func wear(fit: Variant) -> void:
 	if fit is Dictionary:
 		parts.copy_fit(fit)
+		# builds from before there were characters all wear the suit
+		runner.become(parts.fitted("runner") if fit.has("runner") else Runner.SUIT)
 		for k: String in _cars:
 			(_cars[k] as Vehicle).dress(parts)
 

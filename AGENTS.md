@@ -40,7 +40,7 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 | Glider flight, robot walking | `game/car/glider_physics.gd`, `game/car/robot_physics.gd` |
 | Rider's hands and feet on the bike | `game/actors/rider_pose.gd` |
 | Blender models | `tools/make_car.py`, `tools/make_vehicles.py`, helpers in `tools/kit.py` |
-| Runner model and animations | `game/actors/runner.gd` |
+| Characters and their animations | `game/actors/runner.gd` (`BODIES`), `game/actors/body.gdshader`. Models: `tools/pack_relay.py`, `tools/make_comet.py`, skeleton in `tools/rig.json` |
 | Touch controls, small map | `game/ui/hud.gd` |
 | Sounds, made in code | `game/sounds.gd` |
 
@@ -110,3 +110,4 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - GPT: added six crossings, minimap directions, six saved cosmetic parts and Nia's story. Claude joined these with Cube Works: every crossing part is in `Parts.CATALOG` and can be taken off and put back.
 - Claude: online play. Each phone runs its own player and sends its position 10 times a second. The room server runs on the owner's Cloudflare account (free plan) at `cube-game.b-less.workers.dev`. Raise `Net.VERSION` when old and new builds can no longer play together. To test: `cd server && npm run dev`, then `godot --headless --path . -s tests/online.gd`.
 - GPT: added four one-tap signs, Docks Link and Spire Lift with shared parts, and Nia’s Core event for 2–4 players. Tap the map in a room to find them.
+- Claude: joined GPT's co-op work. Added two characters to choose in Cube Works or from the start screen: Relay, modelled by GPT, and Comet, made in Blender. Both use the old skeleton, so every animation works. A new character is one mesh with one material: fit it to `tools/rig.json`, save it with `tools/pack_character.py`, then add one line to `Runner.BODIES` and one to `Parts.CATALOG`. Friends see it through the `look` message.

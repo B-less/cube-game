@@ -5,7 +5,7 @@ extends Control
 
 signal closed
 
-const HINTS := {"paint": "Paints everything you throw", "wheels": "For the car", "wing": "For the car",
+const HINTS := {"runner": "Who you play as. Friends see it too", "paint": "Paints everything you throw", "wheels": "For the car", "wing": "For the car",
 	"glow": "Light under the car", "engine": "The turbo speeds up faster",
 	"jets": "For the car", "lights": "For the car", "robot": "For the giant robot", "glider": "For the glider"}
 
@@ -130,7 +130,7 @@ func _fill() -> void:
 		name_.size_flags_horizontal = SIZE_EXPAND_FILL
 		name_.size_flags_vertical = SIZE_SHRINK_CENTER
 		row.add_child(name_)
-		var state := "Fitted" if on else "New" if parts.fresh.has(id) else "" if parts.has(id) else parts.how(id)
+		var state := ("Playing" if slot == "runner" else "Fitted") if on else "New" if parts.fresh.has(id) else "" if parts.has(id) else parts.how(id)
 		var note := GameSkin.label(state, 21, GameSkin.LIME if on or parts.fresh.has(id) else Color(GameSkin.INK, 0.65))
 		note.size_flags_vertical = SIZE_SHRINK_CENTER
 		row.add_child(note)

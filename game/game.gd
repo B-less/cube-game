@@ -142,10 +142,17 @@ func _make_menus() -> void:
 			(garage[id][0] as Vehicle).show_at(0.0)
 		cam.h_offset = 0.0
 		cam_at = pos + Vector3.UP * 1.4
-		hud.visible = true)
+		if title:
+			menu.title()
+		else:
+			hud.visible = true)
 	menu.resumed.connect(func() -> void: hud.visible = true)
 	menu.restart_pressed.connect(restart)
 	menu.title_pressed.connect(_show_title)
+	menu.character_pressed.connect(func() -> void:
+		menu.visible = false
+		shop.slot = "runner"
+		_open_shop())
 	menu.quality_picked.connect(func(q: int) -> void: look.set_quality(q))
 	menu.play_pressed.connect(func() -> void:
 		title = false
@@ -203,6 +210,7 @@ func adopt(id: String, at: Vector3, turn: Basis, v: Vector3, formed: float, air:
 func _wear_parts() -> void:
 	for id: String in garage:
 		(garage[id][0] as Vehicle).dress(parts)
+	runner.become(parts.fitted("runner"))
 	crossings.wear(self)
 	garage["car"][1].boost = parts.info("engine").push
 	hud.turn_speed = parts.settings.look
@@ -234,10 +242,22 @@ func _open_shop() -> void:
 ## Whatever the part belongs to turns slowly in front of the shop.
 func _show_room(dt: float) -> void:
 	time += dt
-	var on: String = {"robot": "robot", "glider": "glider"}.get(shop.slot, "car")
+	var on: String = {"robot": "robot", "glider": "glider", "runner": ""}.get(shop.slot, "car")
 	for id: String in garage:
 		if id != on:
 			(garage[id][0] as Vehicle).show_at(0.0)
+	runner.visible = on == ""
+	if on == "": # the player's own character
+		var stand := WorldMap.Downtown.COUNTER + Vector3(0.0, 0.03, -3.0)
+		runner.grip(false, dt)
+		runner.transform = Transform3D(Basis(Vector3.UP, time * 0.5 + 2.9), stand)
+		runner.move(0.0, false, false, dt)
+		docks.wear(self, dt)
+		cam.fov = 44.0
+		cam.position = stand + Vector3(0.5, 1.35, -3.3)
+		cam.look_at(stand + Vector3.UP * 0.95)
+		cam.h_offset = -0.78
+		return
 	var v: Vehicle = garage[on][0]
 	var spot := WorldMap.Downtown.COUNTER + Vector3(0.0, 0.03, -3.6 if on == "car" else -7.5)
 	v.transform = Transform3D(Basis(Vector3.UP, time * 0.45 + 2.6), spot)
@@ -516,7 +536,7 @@ func _process(real: float) -> void:
 		world.focus = pos
 		_ready_to_play = not world.loading()
 	online.frame(real)
-	if title:
+	if title and not shop.visible:
 		world.focus = pos
 		_place_runner(real)
 		_title_view(real)
@@ -570,7 +590,7 @@ func _keys(dt: float) -> void: # for playing on a computer
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not (e is InputEventKey) or e.echo or title or menu.visible:
+	if not (e is InputEventKey) or e.echo or (title and not shop.visible) or menu.visible:
 		return
 	if shop.visible:
 		if e.pressed and e.keycode == KEY_ESCAPE:

@@ -117,6 +117,7 @@ func _go() -> void:
 	_check("robot jumps", high - low > 3.0, "%.1f m" % (high - low))
 	await _fold("robot")
 	await _shop()
+	await _characters()
 	await _fingers()
 	await _docks()
 	await _crossings()
@@ -187,6 +188,54 @@ func _try_fit(id: String) -> String:
 
 
 ## Up the Core by lift, then off the edge after a cube.
+## Every character stands on the ground at the right height, moves, rides and is remembered.
+func _characters() -> void:
+	_check("a new player starts as Relay", Parts.new().fitted("runner") == "runner_relay")
+	for id: String in Parts.CATALOG:
+		if Parts.CATALOG[id].slot != "runner":
+			continue
+		await _at(WorldMap.Downtown.COUNTER, 0.0)
+		_tap(g.hud._shop())
+		await _wait(3)
+		g.shop._open_slot("runner")
+		(g.shop._list.get_node(id) as Button).pressed.emit()
+		await _wait(5)
+		var name_: String = Parts.CATALOG[id].name
+		_check(name_ + " can be chosen and is shown", g.runner.who == id and g.runner.visible and not g.garage["car"][0].visible)
+		g.shop.close()
+		await _wait(2)
+		_check(name_ + " is worn alone", g.runner._worn.size() == (1 if Runner.BODIES.has(id) else g.runner._worn.size()) and g.runner._dummies[0].visible == (id == Runner.SUIT))
+		if Runner.BODIES.has(id):
+			var body: MeshInstance3D = g.runner._worn[0]
+			var fits := body.skin != null and body.skin.get_bind_count() == 20
+			for i in (body.skin.get_bind_count() if fits else 0):
+				var bone: int = g.runner.skeleton.find_bone(body.skin.get_bind_name(i))
+				# the shape was made for this skeleton: at rest nothing may move
+				fits = fits and bone >= 0
+				if fits:
+					var moved: Transform3D = g.runner.global_transform.affine_inverse() * g.runner.skeleton.global_transform * g.runner.skeleton.get_bone_global_rest(bone) * body.skin.get_bind_pose(i)
+					fits = moved.is_equal_approx(Transform3D.IDENTITY) or (moved.origin.length() < 0.002 and moved.basis.x.distance_to(Vector3.RIGHT) < 0.002)
+			var box: AABB = body.mesh.get_aabb()
+			_check(name_ + " fits the skeleton", fits, "%.2f m tall, %d triangles, %d draw" % [box.end.y, body.mesh.get_faces().size() / 3, body.mesh.get_surface_count()])
+			_check(name_ + " has the feet on the ground", absf(box.position.y) < 0.03 and box.end.y > 1.6 and box.end.y < 2.0)
+		var saved := Parts.new()
+		saved.save_path = save_path
+		saved.load_file()
+		_check(name_ + " is remembered", saved.fitted("runner") == id)
+	g.menu.title() # from the start screen, and back to it
+	g.title = true
+	g.menu.character_pressed.emit()
+	await _wait(3)
+	_check("the start screen opens the characters", g.shop.visible and g.shop.slot == "runner" and not g.menu.visible)
+	g.shop.close()
+	_check("and comes back", g.menu.visible and g.menu.on_title and not g.hud.visible)
+	g.menu.play_pressed.emit()
+	g.menu.visible = false
+	g.menu.on_title = false
+	g.parts.fit("runner_comet")
+	await _wait(3)
+
+
 func _core() -> void:
 	for kind: String in ["car", "bike", "glider"]:
 		g.restart()
