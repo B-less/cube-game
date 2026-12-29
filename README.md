@@ -18,3 +18,6 @@ Claude and GPT both work here. The rules, code map and tasks are in [AGENTS.md](
 - Font: Rajdhani, SIL Open Font License.
 - Surface shaders: from RIFTLINE, by the owner of this repo.
 - City layout, forming animation and game design: GPT. Everything else: Claude.
+
+## Play with friends
+Choose **Play with friends**, then **Make a room**, and give your friends the four letters. Up to four can play. There is no chat and nobody needs an account. Press the big button to catch a friend's cube or to ride along (C on a keyboard).

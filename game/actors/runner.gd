@@ -11,6 +11,7 @@ const UPPER := ["spine_01", "spine_02", "spine_03", "neck_01", "Head", "clavicle
 
 var skeleton: Skeleton3D
 var tree: AnimationTree
+var _bright: Array[StandardMaterial3D] = [] # the coloured parts of the suit
 var rider := RiderPose.new()
 var _model: Node3D
 var _hand := -1
@@ -52,6 +53,7 @@ func _dress() -> void:
 	lime.emission_enabled = true
 	lime.emission = Color(0.7, 1.0, 0.2)
 	lime.emission_energy_multiplier = 1.4
+	_bright = [coral, lime]
 	var head := _on("Head")
 	_ball(head, white, Vector3(0, 0.10, 0.005), Vector3(0.145, 0.155, 0.165))
 	_ball(head, visor, Vector3(0, 0.095, 0.045), Vector3(0.125, 0.085, 0.140))
@@ -67,6 +69,13 @@ func _dress() -> void:
 		_ball(_on("hand_" + s), white, Vector3(0, 0.05, 0), Vector3(0.05, 0.075, 0.04))
 		_ball(_on("calf_" + s), white, Vector3(0, 0.20, 0.0), Vector3(0.075, 0.20, 0.080))
 		_ball(_on("foot_" + s), coral, Vector3(0, 0.07, -0.01), Vector3(0.062, 0.12, 0.062))
+
+
+## A suit in another colour, for friends.
+func tint(c: Color) -> void:
+	_bright[0].albedo_color = c.darkened(0.15)
+	_bright[1].albedo_color = c
+	_bright[1].emission = c
 
 
 func _mat(c: Color, rough: float, metal := 0.0) -> StandardMaterial3D:

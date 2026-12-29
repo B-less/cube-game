@@ -13,6 +13,7 @@ signal quality_pressed
 signal menu_pressed
 signal shop_pressed
 signal map_tapped
+signal offer_pressed
 signal reset_pressed
 signal picked(kind: String)
 
@@ -40,6 +41,9 @@ var at := Vector3.ZERO
 var yaw := 0.0
 var found := {}
 var at_shop := false
+var offer := "" # what the button in the middle does with a friend
+var friends: Array[Dictionary] = [] # at, color
+var room := ""
 var new_parts := 0
 var turn_speed := 1.0 # how fast a finger turns the camera
 var route_colour := Color("45f9e3")
@@ -147,6 +151,9 @@ func _job(p: Vector2) -> String:
 		if not driving and _slot(i).grow(3).has_point(p):
 			picked.emit(COLORS.keys()[i])
 			return "button"
+	if offer != "" and _shop().grow(10).has_point(p):
+		offer_pressed.emit()
+		return "button"
 	if at_shop and _shop().has_point(p):
 		shop_pressed.emit()
 		return "button"
@@ -240,13 +247,17 @@ func _button(r: Rect2, s: String, on := false, px := 21.0) -> void:
 func _draw() -> void:
 	var u := _unit
 	_button(_small(0), "Menu")
-	if at_shop:
+	if offer != "":
+		_button(_shop(), offer, true, 34.0)
+	elif at_shop:
 		_button(_shop(), "Open Cube Works" + ("  (%d new)" % new_parts if new_parts > 0 else ""), true, 27.0)
 	_button(_small(1), "Retry" if dock_retry else "Restart")
 	_map(_map_rect())
 	_text(Vector2(18, 220) * u, place, 22, INK)
 	_text(Vector2(18, 244) * u, "%d of %d places found" % [found.size(), map.landmarks.size() if map else 0], 18, Color(INK, 0.8))
 	_text(Vector2(18, 267) * u, "Tap map for crossings", 17, INK)
+	if room != "":
+		_text(Vector2(18, 294) * u, room, 19, LIME)
 	# joystick
 	var home := Vector2(150 * u, size.y - 130 * u)
 	for f: Dictionary in _fingers.values():
@@ -270,7 +281,7 @@ func _draw() -> void:
 	draw_colored_polygon([top, r, m, l], c.lightened(0.5))
 	draw_colored_polygon([l, m, m + low, l + low], c)
 	draw_colored_polygon([m, r, r + low, m + low], c.darkened(0.35))
-	_text(pad.position + Vector2(0, pad.size.y - 14 * u), "Too hard" if hot else "Fold" if driving or not can_throw else "Throw", 25, INK, HORIZONTAL_ALIGNMENT_CENTER, pad.size.x)
+	_text(pad.position + Vector2(0, pad.size.y - 14 * u), "Too hard" if hot else "Get out" if pilot == "ride" else "Fold" if driving or not can_throw else "Throw", 25, INK, HORIZONTAL_ALIGNMENT_CENTER, pad.size.x)
 	if aiming:
 		var bar := Rect2(pad.position + Vector2(-16 * u, pad.size.y * (1.0 - power)), Vector2(8 * u, pad.size.y * power))
 		draw_rect(bar, c)
@@ -343,6 +354,10 @@ func _map(r: Rect2) -> void:
 		var p: Vector2 = spot.call(Vector2(m.pos.x, m.pos.z))
 		var edge := p.clamp(inner.position, inner.end)
 		draw_rect(Rect2(edge - Vector2(4, 4) * _unit, Vector2(8, 8) * _unit), Color(LIME, 0.35) if found.has(m.name) else LIME)
+	for friend in friends:
+		var p: Vector2 = spot.call(Vector2(friend.at.x, friend.at.z))
+		draw_circle(p.clamp(inner.position, inner.end), 6.5 * _unit, Color(0, 0, 0, 0.6))
+		draw_circle(p.clamp(inner.position, inner.end), 5.0 * _unit, friend.color)
 	if dock_hint != "" and not dock_won:
 		var target: Vector2 = spot.call(Vector2(dock_target.x, dock_target.z))
 		var offset := target - mid

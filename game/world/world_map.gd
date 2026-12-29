@@ -32,6 +32,7 @@ var signs := {} # Vector2i -> lettering in that chunk
 var props := {} # Vector2i -> {"model|neon": transforms}, from assets/city/city_kit.glb
 var crowns := {} # material -> bands of light on tall roofs, seen from far away
 var lifts: Array[Dictionary] = [] # the moving floors of the Core
+var friend_bridges: Array[Dictionary] = [] # the same for players online
 var crossing_edges := {} # named spans for the optional crossings
 var docks: Dictionary # start, ramp, crest, lip, land and end of the first crossing
 var spawn := Vector3.ZERO
@@ -120,18 +121,24 @@ func floor_at(x: float, z: float, limit: float) -> float:
 		var top := bridge_top(x, z)
 		if top > y and top <= limit:
 			y = top
+	for b in friend_bridges:
+		var top := _deck_top(b, x, z)
+		if top > y and top <= limit:
+			y = top
 	return y
 
 
 ## Height of the bridge at this spot, or far below everything when it is not there.
 func bridge_top(x: float, z: float) -> float:
-	if bridge.is_empty():
+	return -INF if bridge.is_empty() else _deck_top(bridge, x, z)
+
+
+func _deck_top(b: Dictionary, x: float, z: float) -> float:
+	var from := Vector2(x - b.a.x, z - b.a.z)
+	var along: float = from.dot(b.run) / b.length2
+	if along < 0.0 or along > 1.0 or (from - b.run * along).length() > b.width / 2.0:
 		return -INF
-	var from := Vector2(x - bridge.a.x, z - bridge.a.z)
-	var along: float = from.dot(bridge.run) / bridge.length2
-	if along < 0.0 or along > 1.0 or (from - bridge.run * along).length() > bridge.width / 2.0:
-		return -INF
-	return lerpf(bridge.a.y, bridge.b.y, along)
+	return lerpf(b.a.y, b.b.y, along)
 
 
 func _cell(x: float, z: float) -> Vector2i:

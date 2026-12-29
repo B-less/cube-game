@@ -93,6 +93,15 @@ func win(id: String, fit_it := true) -> bool:
 	return true
 
 
+## Wear what a friend wears. For drawing them only, nothing is saved.
+func copy_fit(other: Dictionary) -> void:
+	for slot: Variant in other:
+		var id: Variant = other[slot]
+		if id is String and CATALOG.has(id) and CATALOG[id].slot == slot:
+			owned[id] = true
+			_fitted[slot] = id
+
+
 func fit(id: String) -> void:
 	if owned.has(id) and fitted(CATALOG[id].slot) != id:
 		_fitted[CATALOG[id].slot] = id

@@ -1,7 +1,7 @@
 extends Node3D
 ## The cube game: pick a cube, run, throw it, catch what it builds, ride it, fold it.
 
-enum Me { FOOT, LEAP, DRIVE }
+enum Me { FOOT, LEAP, DRIVE, RIDE } # RIDE: in a friend's vehicle
 enum It { POCKET, WIND, AIR, READY, ROOF, DRIVE, FOLD }
 
 const GRAVITY := 17.0
@@ -13,6 +13,7 @@ var menu := Menu.new()
 var title := false # the start screen is up
 var crossings := preload("res://game/crossings/crossings.gd").new()
 var docks := preload("res://game/docks_run.gd").new()
+var online := Online.new()
 var look := Look.new()
 var world := World.new()
 var kind := "car"
@@ -36,6 +37,7 @@ var step_t := 0.0
 var side := 1.0
 var leap_from := Vector3.ZERO
 var mid_air := false
+var gift := "" # who threw what the player is getting into
 # cube and car
 var it := It.POCKET
 var it_t := 0.0
@@ -118,6 +120,9 @@ func _ready() -> void:
 		parts.import_old("user://docks.cfg")
 	docks.setup(self)
 	crossings.setup(self)
+	add_child(online)
+	online.setup(self)
+	_make_online()
 	restart()
 	if get_tree().current_scene == self:
 		_show_title()
@@ -147,6 +152,53 @@ func _make_menus() -> void:
 		hud.visible = true)
 
 
+func _make_online() -> void:
+	menu.online = online
+	hud.offer_pressed.connect(online.accept)
+	online.net.joined.connect(func() -> void:
+		menu.close_for_play()
+		title = false
+		hud.visible = true
+		restart()
+		pos += Vector3(1.4 * (online.net.id - 1.5), 0, 0) # side by side at the start
+		hud.say("Room " + online.net.code, "You are %s. Give your friends the code" % Friend.NAMES[online.net.id], 5.0))
+	menu.visit_pressed.connect(visit)
+
+
+## Go and stand next to a friend.
+func visit(id: int) -> void:
+	if not online.friends.has(id):
+		return
+	var f: Friend = online.friends[id]
+	restart()
+	var there: Vector3 = f.pos if f.me == 2 else f.feet
+	pos = Vector3(there.x + 2.2, 0, there.z)
+	pos.y = world.map.floor_at(pos.x, pos.z, there.y + 1.5)
+	cam_at = pos + Vector3.UP * 1.4
+
+
+## A friend's vehicle is now the player's: get in.
+func adopt(id: String, at: Vector3, turn: Basis, v: Vector3, formed: float, air: bool, from: String) -> void:
+	if me != Me.FOOT or it != It.POCKET:
+		return
+	if id != kind:
+		_hold(id)
+	body.place(at, atan2(turn.z.x, turn.z.z))
+	body.pos = at
+	body.vel = v
+	if id in ["car", "bike"]:
+		body.rot = turn
+	it = It.AIR if air else It.READY
+	it_t = 1.0
+	landed = not air
+	clicks = 24
+	car.formed = formed
+	car.door = Vector2.ZERO
+	threw = time
+	gift = from
+	_get_in()
+
+
 ## Everything that follows from the parts and settings the player has chosen.
 func _wear_parts() -> void:
 	for id: String in garage:
@@ -160,6 +212,7 @@ func _wear_parts() -> void:
 
 
 func _show_title() -> void:
+	online.leave()
 	restart()
 	title = true
 	hud.visible = false
@@ -219,6 +272,8 @@ func _notification(what: int) -> void:
 
 
 func restart() -> void:
+	online.ride = -1
+	gift = ""
 	docks.reset()
 	crossings.reset()
 	hud.clear_input()
@@ -251,6 +306,16 @@ func pick(id: String) -> void:
 	if it != It.POCKET:
 		hud.say("Fold it first", "Then choose another cube", 1.6)
 		return
+	_hold(id)
+	sounds.play("catch", -10.0, 1.3)
+	hud.say({"car": "Car", "bike": "Bike", "glider": "Glider", "robot": "Giant robot", "bridge": "Bridge"}[id], {
+		"car": "Fast, and strong on ramps", "bike": "Quick to form, turns in tight streets",
+		"glider": "Throw it after you jump off a roof, or take off from the ground",
+		"robot": "Takes 6 seconds to form. It steps over cars and jumps high",
+		"bridge": "Stand at a roof edge, face the gap and throw"}[id], 3.2)
+
+
+func _hold(id: String) -> void:
 	kind = id
 	hud.kind = id
 	if id != "bridge":
@@ -258,12 +323,6 @@ func pick(id: String) -> void:
 		body = garage[id][1]
 	(look.mats["cube"] as StandardMaterial3D).albedo_color = hud.COLORS[id]
 	(look.mats["cube"] as StandardMaterial3D).emission = hud.COLORS[id]
-	sounds.play("catch", -10.0, 1.3)
-	hud.say({"car": "Car", "bike": "Bike", "glider": "Glider", "robot": "Giant robot", "bridge": "Bridge"}[id], {
-		"car": "Fast, and strong on ramps", "bike": "Quick to form, turns in tight streets",
-		"glider": "Throw it after you jump off a roof, or take off from the ground",
-		"robot": "Takes 6 seconds to form. It steps over cars and jumps high",
-		"bridge": "Stand at a roof edge, face the gap and throw"}[id], 3.2)
 
 
 func _shot(power: float, turn: float) -> Dictionary:
@@ -347,12 +406,18 @@ func _jump() -> void:
 
 
 func fold() -> void:
+	if me == Me.RIDE:
+		online.hop_off()
+		return
 	fold_vel = Vector3.ZERO
 	if kind == "bridge":
 		if it != It.READY:
 			return
 		if _on_bridge():
 			hud.say("Step off first", "It stays solid while you are on it", 1.6)
+			return
+		if online.someone_on_bridge():
+			hud.say("Wait", "A friend is still on it", 1.6)
 			return
 		it = It.FOLD
 		it_t = 0.0
@@ -426,6 +491,10 @@ func _seated() -> void:
 	shake = 0.35
 	if kind == "glider" and not mid_air:
 		return
+	if gift != "":
+		hud.say("Nice catch!", "%s threw it" % gift, 2.4)
+		gift = ""
+		return
 	var took := time - threw
 	if not hud.dock_retry: # leave the view clear for the crossing
 		if mid_air:
@@ -443,6 +512,7 @@ func _process(real: float) -> void:
 	if not _ready_to_play:
 		world.focus = pos
 		_ready_to_play = not world.loading()
+	online.frame(real)
 	if title:
 		world.focus = pos
 		_place_runner(real)
@@ -477,10 +547,10 @@ func _process(real: float) -> void:
 	crossings.update(self, real)
 	hud.at = world.focus
 	hud.yaw = cam_yaw
-	hud.driving = me == Me.DRIVE
+	hud.driving = me == Me.DRIVE or me == Me.RIDE
 	hud.can_throw = it == It.POCKET
-	hud.pilot = kind if me == Me.DRIVE else ""
-	hud.speed = body.vel.length()
+	hud.pilot = kind if me == Me.DRIVE else "ride" if me == Me.RIDE else ""
+	hud.speed = online.friends[online.ride].vel.length() if me == Me.RIDE else body.vel.length()
 	sounds.motor(me == Me.DRIVE and kind != "robot", body.vel.length(), maxf(0.0, hud.stick.y), real, {"bike": 1.45, "glider": 0.62}.get(kind, 1.0))
 
 
@@ -512,6 +582,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_SPACE when e.pressed: _jump()
 		KEY_ESCAPE when e.pressed: hud.menu_pressed.emit()
 		KEY_Q when e.pressed and hud.at_shop: _open_shop()
+		KEY_C when e.pressed: online.accept()
 		KEY_R when e.pressed: crossings.retry(self)
 		KEY_G when e.pressed: hud.quality_pressed.emit()
 		KEY_1 when e.pressed: pick("car")
@@ -608,32 +679,22 @@ func _move_me(dt: float) -> void:
 		yaw = lerp_angle(yaw, atan2(body.rot.z.x, body.rot.z.z), 1.0 - exp(-13.0 * dt))
 		if k >= 1.0:
 			_seated()
+	elif me == Me.RIDE:
+		var f: Friend = online.friends[online.ride]
+		pos = f.car.transform * (Seats.SHOULDER if f.kind == "robot" else Vector3(-0.40, 0.15, -0.36))
+		vel = f.vel
+		yaw = atan2(f.rot.z.x, f.rot.z.z)
 
 
 ## Puts the body where it belongs, once the vehicle has moved this frame.
 func _place_runner(dt: float) -> void:
-	if me != Me.DRIVE or kind != "bike":
-		runner.grip(false, dt)
 	if me == Me.DRIVE:
-		match kind:
-			"car":
-				runner.transform = car.transform * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.86), Vector3(0.40, -0.10, -0.34))
-				runner.visible = car.door.x > 0.0 or car.door.y > 0.0 # nobody can see in once the door is shut
-			"bike":
-				runner.transform = car.transform * Transform3D(Basis.IDENTITY, car.info.seat)
-				var grips: Array[Vector3] = []
-				var pegs: Array[Vector3] = []
-				for hand: float in [1.0, -1.0]:
-					grips.append(car.bars * Vector3(hand * 0.33, 0.937, 0.36) - car.info.seat)
-					pegs.append(Vector3(hand * 0.21, 0.51, -0.31) - car.info.seat)
-				runner.grip(true, dt, grips, pegs)
-			"glider": # lying in the cradle, head first
-				runner.transform = car.transform * Transform3D(Basis(Vector3.RIGHT, 1.45), Vector3(0, 0.78, -0.92))
-			"robot":
-				runner.visible = me_t < 0.1
-				runner.transform = car.transform * Transform3D(Basis.IDENTITY, car.info.seat)
-		runner.move(0.0, false, kind != "glider", dt)
+		Seats.drive(runner, car, kind, me_t, dt)
+	elif me == Me.RIDE:
+		var f: Friend = online.friends[online.ride]
+		Seats.ride(runner, f.car, f.kind, dt)
 	else:
+		runner.grip(false, dt)
 		runner.visible = true
 		var tilt := Basis.IDENTITY
 		if flip > 0.0 and flip < 1.0:
@@ -949,6 +1010,13 @@ func _spark(at: Vector3, big: float) -> void:
 # ================================================================ camera and places
 func _camera(dt: float) -> void:
 	var in_car := me != Me.FOOT
+	var body: Variant = self.body
+	var car := self.car
+	var kind := self.kind
+	if me == Me.RIDE: # watch the friend's vehicle instead
+		body = online.friends[online.ride]
+		car = body.car
+		kind = body.kind
 	var flying := it == It.AIR and kind != "bridge"
 	if hud.look != Vector2.ZERO:
 		cam_yaw -= hud.look.x * 0.0045
@@ -956,13 +1024,13 @@ func _camera(dt: float) -> void:
 		hud.look = Vector2.ZERO
 		cam_idle = 0.0
 	cam_idle += dt
-	if in_car and cam_idle > 1.0 and (kind != "robot" or hud.stick.length() > 0.2):
+	if in_car and cam_idle > 1.0 and (kind != "robot" or hud.stick.length() > 0.2 or me == Me.RIDE):
 		var back := 0.0
 		cam_yaw = lerp_angle(cam_yaw, atan2(body.rot.z.x, body.rot.z.z) + back, 1.0 - exp(-(1.1 if kind == "robot" else 4.0) * dt))
 		cam_pitch = lerpf(cam_pitch, 0.20 if kind == "robot" else 0.15, 1.0 - exp(-2.0 * dt))
 	elif me == Me.FOOT and not hud.aiming and cam_idle > 1.4 and hud.stick.length() > 0.2:
 		cam_yaw -= hud.stick.x * 1.2 * dt
-	var speed: float = body.vel.length() if me == Me.DRIVE else 0.0
+	var speed: float = body.vel.length() if me == Me.DRIVE or me == Me.RIDE else 0.0
 	var aim_at: Vector3 = (body.pos + Vector3.UP * (car.info.eye - body.lift + 0.57)) if in_car else pos + Vector3.UP * 1.45
 	if not in_car and kind != "bridge" and (flying or it == It.FOLD and it_t < 0.8 or it == It.READY):
 		var other: Vector3 = (body.pos if it != It.FOLD else fold_from.origin) + Vector3.UP * (2.6 if kind == "robot" else 0.0)

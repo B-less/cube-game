@@ -93,6 +93,20 @@ func _note(node: MeshInstance3D, part: String) -> void:
 			_rims.append([node, i, m.resource_name])
 
 
+## A friend's vehicle: paint of its own, so it does not change with the player's.
+func own_paint() -> void:
+	var mine := StandardMaterial3D.new()
+	var nodes: Array = _nodes + _groups.values()
+	for node: MeshInstance3D in nodes:
+		for i in node.mesh.get_surface_count():
+			var m := node.mesh.surface_get_material(i)
+			if m.resource_name == "paint":
+				if _paint[0] == m:
+					mine = m.duplicate()
+					_paint = [mine]
+				node.set_surface_override_material(i, mine)
+
+
 ## Wear the parts that are fitted in Cube Works.
 func dress(parts: Parts) -> void:
 	for m in _paint:

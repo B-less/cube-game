@@ -1,0 +1,235 @@
+class_name Net
+extends Node
+## The line to the room server (server/src/worker.js). Knows about rooms and players,
+## nothing about the game. Works while the game is paused, so nobody drops out.
+
+signal joined # we have a seat: `id` and `here` are set
+signal refused(why: String) # room, full, old, net
+signal ended # the line is lost for good
+signal came(id: int)
+signal left(id: int)
+signal moved(id: int, bytes: PackedByteArray)
+signal told(id: int, message: Dictionary)
+
+enum State { OFF, CALLING, IN, AGAIN }
+
+const ADDRESS := "wss://cube-game.b-less.workers.dev"
+const VERSION := 1 # raise it when phones with different versions cannot play together
+const LETTERS := "BCDFGHJKLMNPQRSTVWXZ"
+const PING := 3.0
+const DEAF := 9.0 # hearing nothing for this long means the signal is gone
+const PATIENCE := 25.0 # how long to keep trying after the line drops
+
+var address := ADDRESS
+var state := State.OFF
+var code := ""
+var id := -1
+var here: Array[int] = []
+var lag := 0.0 # tests only: seconds added to everything that comes in
+var jitter := 0.0
+
+var _line: WebSocketPeer
+var _how := ""
+var _key := ""
+var _t := 0.0
+var _lost_t := 0.0
+var _tries := 0
+var _ping_t := 0.0
+var _quiet := 0.0
+var _why := ""
+var _late: Array = [] # [when, message], for the tests
+
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+
+
+func make() -> void:
+	_tries = 0
+	_make()
+
+
+func _make() -> void:
+	code = ""
+	for i in 4:
+		code += LETTERS[randi() % LETTERS.length()]
+	_call_up("make")
+
+
+func join(p_code: String) -> void:
+	code = p_code
+	_call_up("join")
+
+
+func leave() -> void:
+	state = State.OFF
+	if _line != null:
+		_line.close(1000, "bye")
+		_line = null
+	here.clear()
+	id = -1
+	code = ""
+
+
+func is_in() -> bool:
+	return state == State.IN
+
+
+func send(bytes: PackedByteArray) -> void:
+	# when the line is slow, skip positions instead of queueing old ones
+	if state == State.IN and _line.get_ready_state() == WebSocketPeer.STATE_OPEN and _line.get_current_outbound_buffered_amount() < 2000:
+		_line.send(bytes, WebSocketPeer.WRITE_MODE_BINARY)
+
+
+func tell(message: Dictionary, to := -1) -> void:
+	if state == State.IN and _line.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		if to >= 0:
+			message.to = to
+		_line.send_text(JSON.stringify(message))
+
+
+func _call_up(how: String) -> void:
+	_how = how
+	_why = ""
+	_t = 0.0
+	if how != "back":
+		state = State.CALLING
+	_line = WebSocketPeer.new()
+	_line.handshake_headers = PackedStringArray(["User-Agent: cube-game"])
+	var url := "%s/room/%s?how=%s&v=%d" % [address, code, how, VERSION]
+	if how == "back":
+		url += "&id=%d&key=%s" % [id, _key]
+	if _line.connect_to_url(url) != OK:
+		_line = null
+
+
+func _process(dt: float) -> void:
+	if state == State.OFF:
+		return
+	_t += dt
+	if state == State.AGAIN:
+		_lost_t += dt
+		if _lost_t > PATIENCE:
+			leave()
+			ended.emit()
+			return
+	if _line == null:
+		if state == State.AGAIN and _t > 1.5:
+			_call_up("back")
+		elif state == State.CALLING:
+			_fail("net")
+		return
+	_line.poll()
+	while _line != null and _line.get_available_packet_count() > 0:
+		var packet := _line.get_packet()
+		_quiet = 0.0
+		var message: Variant = packet.get_string_from_utf8() if _line.was_string_packet() else packet
+		if lag > 0.0 and state == State.IN:
+			var due: float = Time.get_ticks_msec() / 1000.0 + lag + randf() * jitter
+			if not _late.is_empty():
+				due = maxf(due, _late.back()[0]) # the line keeps its order
+			_late.append([due, message])
+		else:
+			_hear(message)
+	while not _late.is_empty() and _late[0][0] <= Time.get_ticks_msec() / 1000.0:
+		_hear(_late.pop_front()[1])
+	if _line == null:
+		return
+	if state == State.IN:
+		_ping_t += dt
+		_quiet += dt
+		if _ping_t > PING and _line.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			_ping_t = 0.0
+			_line.send_text("ping")
+	var now := _line.get_ready_state()
+	if now == WebSocketPeer.STATE_CLOSED:
+		var number := _line.get_close_code()
+		_line = null
+		if _why == "":
+			_why = {4004: "room", 4001: "full", 4002: "old", 4009: "taken"}.get(number, "net")
+		_dropped()
+	elif state == State.IN and (now == WebSocketPeer.STATE_CLOSING or _quiet > DEAF):
+		_line = null
+		_dropped()
+	elif state != State.IN and _t > 9.0: # no answer
+		_line.close()
+		_line = null
+		_why = "net"
+		_dropped()
+
+
+func _dropped() -> void:
+	match state:
+		State.CALLING:
+			if _why == "taken" and _tries < 6:
+				_tries += 1
+				_make()
+			else:
+				_fail(_why)
+		State.IN:
+			state = State.AGAIN
+			_lost_t = 0.0
+			_t = 1.0
+		State.AGAIN:
+			_t = 0.0 # wait a little, then call again
+			if _why in ["full", "old"]:
+				leave()
+				ended.emit()
+
+
+func _fail(why: String) -> void:
+	leave()
+	refused.emit(why)
+
+
+func _hear(message: Variant) -> void:
+	if message is PackedByteArray:
+		if message.size() > 1 and state == State.IN and message[0] in here:
+			moved.emit(int(message[0]), message.slice(1))
+		return
+	if message == "pong":
+		return
+	var m: Variant = JSON.parse_string(message)
+	if not m is Dictionary or not m.get("t") is String:
+		return
+	var from := int(m.from) if m.get("from") is float else -1
+	match m.t:
+		"no":
+			_why = str(m.get("why", "net"))
+		"hi":
+			_welcome(m)
+		"in":
+			if from in range(4) and not from in here:
+				here.append(from)
+				came.emit(from)
+		"out":
+			if from in here:
+				here.erase(from)
+				left.emit(from)
+		_:
+			if from in here:
+				told.emit(from, m)
+
+
+func _welcome(m: Dictionary) -> void:
+	var before := here.duplicate()
+	var again := state == State.AGAIN and int(m.id) == id
+	id = int(m.id)
+	_key = str(m.key)
+	here.clear()
+	for other: Variant in m.here:
+		here.append(int(other))
+	state = State.IN
+	_quiet = 0.0
+	_ping_t = 0.0
+	if not again:
+		for other: int in before:
+			left.emit(other)
+		joined.emit()
+		return
+	for other: int in before:
+		if not other in here:
+			left.emit(other)
+	for other in here:
+		if not other in before:
+			came.emit(other)
