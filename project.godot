@@ -6,6 +6,7 @@ config/name="Cube Game"
 config/icon="res://icon.svg"
 run/main_scene="res://game/main.tscn"
 config/version="0.1"
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.5", "GL Compatibility")
 
 [display]

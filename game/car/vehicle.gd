@@ -31,6 +31,9 @@ var _groups := {} # joint name -> merged mesh
 var _pieces := Node3D.new()
 var _whole := Node3D.new()
 var _bob := 0.0
+var _paint: Array[StandardMaterial3D] = []
+var _rims: Array = [] # [node, surface, material name]
+var _glow: MeshInstance3D
 
 
 func _init(p_kind := "car") -> void:
@@ -48,6 +51,7 @@ func _ready() -> void:
 	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var node := MeshInstance3D.new()
 		node.mesh = mi.mesh
+		_note(node, String(mi.name))
 		_pieces.add_child(node)
 		_nodes.append(node)
 		var group := String(mi.name).get_slice("_", 0)
@@ -72,10 +76,58 @@ func _ready() -> void:
 			mesh.surface_set_material(mesh.get_surface_count() - 1, tools[joint][id][1])
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
+		_note(node, "wheel" if joint in ["FL", "FR", "BL", "BR"] else "")
 		_whole.add_child(node)
 		_groups[joint] = node
 	_forming.setup(scaled, 1.0 if kind == "robot" else 0.0)
 	show_at(0.0)
+
+
+## Remember what can be repainted: the paint of everything, and the wheels of the car.
+func _note(node: MeshInstance3D, part: String) -> void:
+	for i in node.mesh.get_surface_count():
+		var m: StandardMaterial3D = node.mesh.surface_get_material(i)
+		if m.resource_name == "paint" and not _paint.has(m):
+			_paint.append(m)
+		if kind == "car" and part.begins_with("wheel") and m.resource_name in ["steel", "lime"]:
+			_rims.append([node, i, m.resource_name])
+
+
+## Wear the parts that are fitted in Cube Works.
+func dress(parts: Parts) -> void:
+	for m in _paint:
+		m.albedo_color = (parts.info("paint").color as Color).linear_to_srgb()
+	if kind != "car":
+		return
+	var w := parts.info("wheels")
+	var rim: StandardMaterial3D = null
+	var light: StandardMaterial3D = null
+	if w.has("rim"):
+		rim = StandardMaterial3D.new()
+		rim.albedo_color = (w.rim as Color).linear_to_srgb()
+		rim.metallic = 0.8
+		rim.roughness = 0.3
+		light = StandardMaterial3D.new()
+		light.albedo_color = w.light
+		light.emission_enabled = true
+		light.emission = w.light
+		light.emission_energy_multiplier = 1.4
+	for r: Array in _rims:
+		(r[0] as MeshInstance3D).set_surface_override_material(r[1], rim if r[2] == "steel" else light)
+	var g := parts.info("glow")
+	if _glow == null:
+		_glow = MeshInstance3D.new()
+		var pool := PlaneMesh.new()
+		pool.size = Vector2(4.4, 7.0)
+		_glow.mesh = pool
+		_glow.position.y = 0.10
+		_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_whole.add_child(_glow)
+	_glow.visible = g.has("light")
+	if g.has("light"):
+		var m := Look.light_pool(g.light)
+		m.albedo_color = (g.light as Color) * 1.3
+		_glow.material_override = m
 
 
 ## Which moving piece a part belongs to, from its name.

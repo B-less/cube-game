@@ -13,6 +13,7 @@ const WORDS := {
 	"Spire": ["SPIRE BANK", "LIFT 24", "GLASSHOUSE", "ORBIT GYM", "HIGH LINE", "NEON LAB"]}
 const HUGE := ["THROW IT", "FOLD & GO", "CATCH IT", "CUBE CITY"]
 const DECK := 42.0 # height of the Core's open deck
+const COUNTER := Vector3(-58.5, 0, -124.6) # where the player stands at Cube Works
 const LIFT := Vector2(-13.0, -20.0)
 
 var _map: WorldMap

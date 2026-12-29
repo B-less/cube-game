@@ -18,6 +18,7 @@ var wheelbase := 2.82
 var lock := 0.55 # how far the front wheels turn at walking pace
 var push := 4900.0
 var strength := 122000.0
+var boost := 1.0 # a better engine from Cube Works
 var balance := 0.0 # holds a bike upright
 var wheels: Array[Vector3] = [
 	Vector3(0.86, 0.0, 1.44), Vector3(-0.86, 0.0, 1.44),
@@ -121,7 +122,7 @@ func _half(dt: float, input: Dictionary) -> void:
 		if i >= 2 and throttle != 0.0:
 			var target := push if throttle > 0.0 else 2600.0
 			var top := 1.0 if throttle > 0.0 or speed > -9.0 else 0.0
-			drive += throttle * minf(target, strength / maxf(absf(speed), 1.0)) * top
+			drive += throttle * minf(target, strength / maxf(absf(speed), 1.0)) * top * (boost if throttle > 0.0 else 1.0)
 		if brake > 0.0:
 			drive -= clampf(roll * 2600.0, -1.0, 1.0) * minf(absf(roll) * MASS * 0.25 / dt, 4600.0) * brake
 		elif throttle == 0.0 and absf(speed) < 0.6:

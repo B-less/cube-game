@@ -1,0 +1,155 @@
+class_name Parts
+extends RefCounted
+## Every part the player can win, which ones they own, and which ones are fitted.
+## Also keeps the rest of the player's progress. This is the only save file to use.
+##
+## To add a part: put one line in CATALOG, then call `parts.win("its_id")` when the
+## player earns it. It is saved, shows up in Cube Works, and is fitted straight away.
+##   slot:   where it goes. Only one part per slot is fitted.
+##   how:    shown in the shop until it is won.
+##   places: optional. Won by itself once this many places are found.
+##   color / rim / light / push: what it changes. See `dress()` in vehicle.gd.
+## A part with its own model shows that model itself: check `parts.fitted("wing") == "dock_wing"`.
+
+signal changed
+
+const SLOTS := {"paint": "Paint", "wheels": "Wheels", "wing": "Wing", "glow": "Glow", "engine": "Engine"}
+const CATALOG := {
+	"paint_coral": {"slot": "paint", "name": "Coral", "start": true, "color": Color(0.60, 0.05, 0.03)},
+	"paint_night": {"slot": "paint", "name": "Night", "places": 1, "color": Color(0.030, 0.034, 0.055)},
+	"paint_aqua": {"slot": "paint", "name": "Docks aqua", "places": 3, "color": Color(0.0, 0.30, 0.36)},
+	"paint_gold": {"slot": "paint", "name": "Kiln gold", "places": 5, "color": Color(0.72, 0.30, 0.02)},
+	"paint_pink": {"slot": "paint", "name": "Terrace pink", "places": 7, "color": Color(0.70, 0.04, 0.26)},
+	"paint_lime": {"slot": "paint", "name": "Core lime", "places": 10, "color": Color(0.32, 0.62, 0.02)},
+	"wheels_steel": {"slot": "wheels", "name": "Steel", "start": true},
+	"wheels_gold": {"slot": "wheels", "name": "Gold rims", "places": 2, "rim": Color(0.62, 0.36, 0.06), "light": Color(1.0, 0.45, 0.06)},
+	"wheels_light": {"slot": "wheels", "name": "Light rims", "places": 6, "rim": Color(0.05, 0.06, 0.08), "light": Color(0.05, 0.85, 1.0)},
+	"wing_stock": {"slot": "wing", "name": "Street wing", "start": true},
+	"dock_wing": {"slot": "wing", "name": "Dock Wing", "how": "Cross the Docks gap"},
+	"glow_none": {"slot": "glow", "name": "No glow", "start": true},
+	"glow_violet": {"slot": "glow", "name": "Violet glow", "places": 4, "light": Color(0.45, 0.25, 1.0)},
+	"glow_lime": {"slot": "glow", "name": "Lime glow", "places": 9, "light": Color(0.55, 1.0, 0.08)},
+	"engine_stock": {"slot": "engine", "name": "Street engine", "start": true, "push": 1.0},
+	"engine_turbo": {"slot": "engine", "name": "Turbo", "places": 8, "push": 1.3},
+}
+
+var save_path := "" # empty: nothing is written, which is how the tests run
+var owned := {}
+var found := {} # names of the places found
+var best := {} # quickest catch for each vehicle
+var fresh := {} # won but not looked at in the shop yet
+var settings := {"volume": 1.0, "look": 1.0}
+var _fitted := {}
+
+
+func _init() -> void:
+	for id: String in CATALOG:
+		if CATALOG[id].get("start", false):
+			owned[id] = true
+			_fitted[CATALOG[id].slot] = id
+
+
+func has(id: String) -> bool:
+	return owned.has(id)
+
+
+## Which part is in this slot now.
+func fitted(slot: String) -> String:
+	return _fitted.get(slot, "")
+
+
+## The catalogue line of the part in this slot.
+func info(slot: String) -> Dictionary:
+	return CATALOG.get(fitted(slot), {})
+
+
+## Give the player a part. Returns true if it is new to them.
+func win(id: String, fit_it := true) -> bool:
+	if owned.has(id) or not CATALOG.has(id):
+		return false
+	owned[id] = true
+	fresh[id] = true
+	if fit_it:
+		_fitted[CATALOG[id].slot] = id
+	save()
+	changed.emit()
+	return true
+
+
+func fit(id: String) -> void:
+	if owned.has(id) and fitted(CATALOG[id].slot) != id:
+		_fitted[CATALOG[id].slot] = id
+		save()
+		changed.emit()
+
+
+## Remember a place. Returns the names of the parts won by finding it.
+func find_place(place: String) -> PackedStringArray:
+	var won := PackedStringArray()
+	if found.has(place):
+		return won
+	found[place] = true
+	for id: String in CATALOG:
+		if CATALOG[id].has("places") and found.size() >= CATALOG[id].places and win(id, false):
+			won.append(CATALOG[id].name)
+	save()
+	return won
+
+
+## What to do to get a part, in a few words.
+func how(id: String) -> String:
+	var part: Dictionary = CATALOG[id]
+	if part.has("places"):
+		var left: int = part.places - found.size()
+		return "Find %d more place%s" % [left, "" if left == 1 else "s"]
+	return part.get("how", "")
+
+
+func save() -> void:
+	if save_path == "":
+		return
+	var c := ConfigFile.new()
+	c.load(save_path) # keep lines written by a newer version of the game
+	c.set_value("progress", "owned", owned.keys())
+	c.set_value("progress", "fitted", _fitted)
+	c.set_value("progress", "found", found.keys())
+	c.set_value("progress", "best", best)
+	c.set_value("progress", "fresh", fresh.keys())
+	c.set_value("progress", "settings", settings)
+	# write next to it first, so a flat battery cannot destroy the old file
+	if c.save(save_path + ".new") == OK:
+		if DirAccess.rename_absolute(save_path + ".new", save_path) != OK:
+			push_warning("Could not save progress")
+
+
+func load_file() -> void:
+	var c := ConfigFile.new()
+	if save_path == "" or c.load(save_path) != OK:
+		return
+	for id: Variant in _list(c, "owned"):
+		if CATALOG.has(id):
+			owned[id] = true
+	for id: Variant in _list(c, "fresh"):
+		if owned.has(id):
+			fresh[id] = true
+	for place: Variant in _list(c, "found"):
+		found[str(place)] = true
+	var on: Variant = c.get_value("progress", "fitted", {})
+	if on is Dictionary:
+		for slot: Variant in on:
+			if owned.has(on[slot]) and CATALOG[on[slot]].slot == slot:
+				_fitted[slot] = on[slot]
+	var times: Variant = c.get_value("progress", "best", {})
+	if times is Dictionary:
+		best = times
+	var chosen: Variant = c.get_value("progress", "settings", {})
+	if chosen is Dictionary:
+		for key: String in settings:
+			if chosen.get(key) is float:
+				settings[key] = clampf(chosen[key], 0.0, 2.0)
+	changed.emit()
+
+
+func _list(c: ConfigFile, key: String) -> Array:
+	var v: Variant = c.get_value("progress", key, [])
+	return v if v is Array else []

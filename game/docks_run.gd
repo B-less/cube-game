@@ -32,6 +32,10 @@ func setup(game: Node) -> void:
 	var config := ConfigFile.new()
 	if config.load(save_path) == OK:
 		earned = config.get_value("parts", "dock_wing", false) == true
+	if earned: # won before Cube Works kept the parts
+		game.parts.win("dock_wing")
+	elif game.parts.has("dock_wing"):
+		earned = true
 
 
 func reset() -> void:
@@ -60,8 +64,7 @@ func update(g: Node, dt: float) -> void:
 		elif phase in [Phase.APPROACH, Phase.DECK, Phase.CROSSING]:
 			_advance(g, p, dx)
 	_show_hint(g, p, dx)
-	if earned:
-		_fit_wing(g, dt)
+	wear(g, dt)
 
 
 func _advance(g: Node, p: Vector3, dx: float) -> void:
@@ -116,6 +119,7 @@ func _advance(g: Node, p: Vector3, dx: float) -> void:
 	_notice = 6.0
 	g.sounds.play("found", -4.0)
 	_new_part = not earned
+	g.parts.win("dock_wing")
 	if _new_part or not _saved:
 		earned = true
 		var config := ConfigFile.new()
@@ -123,6 +127,15 @@ func _advance(g: Node, p: Vector3, dx: float) -> void:
 		_saved = config.save(save_path) == OK
 		if not _saved:
 			push_warning("Couldn't save Dock Wing. Cross again to retry saving.")
+
+
+## Shows the wing when it is the one fitted in Cube Works.
+func wear(g: Node, dt: float) -> void:
+	if earned and g.parts.fitted("wing") == "dock_wing":
+		_fit_wing(g, dt)
+	else:
+		wing.visible = false
+		_fit = 0.0
 
 
 func _fit_wing(g: Node, dt: float) -> void:

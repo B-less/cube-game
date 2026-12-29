@@ -6,7 +6,7 @@ Throw a small cube. It builds itself into a car in mid-air, and you jump in whil
 Get `cube-game.apk` from the [Releases page](https://github.com/B-less/cube-game/releases), open it, and allow the install. Left thumb moves, the cube button throws, and any free finger turns the camera. Pinch with two free fingers to move the camera closer or further away.
 
 ## Play on a computer
-Open this folder in Godot 4.5 and press Play. W A S D to move, E to throw, F to fold, Space to jump, G for the graphics level, R to restart. Keys 1 to 5 pick the cube: car, bike, glider, robot, bridge. In the glider, S climbs and W dives. Hold the cube with the mouse and pull up to set the power.
+Open this folder in Godot 4.5 and press Play. W A S D to move, E to throw, F to fold, Space to jump, G for the graphics level, R to restart, Escape for the menu, Q to open Cube Works at its counter. Keys 1 to 5 pick the cube: car, bike, glider, robot, bridge. In the glider, S climbs and W dives. Hold the cube with the mouse and pull up to set the power.
 
 `index.html` is the first version, for any browser.
 

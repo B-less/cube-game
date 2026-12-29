@@ -116,6 +116,7 @@ func _go() -> void:
 		high = maxf(high, g.body.pos.y)
 	_check("robot jumps", high - low > 3.0, "%.1f m" % (high - low))
 	await _fold("robot")
+	await _shop()
 	await _core()
 	await _fingers()
 	await _docks()
@@ -127,6 +128,61 @@ func _go() -> void:
 	OS.delay_msec(240)
 	await _wait(12)
 	quit(1 if bad > 0 else 0)
+
+
+## Win parts by finding places, fit them at Cube Works, and find them again after a restart.
+func _shop() -> void:
+	var file := "user://test_parts_%d.cfg" % Time.get_ticks_usec()
+	g.restart()
+	g.pick("car")
+	var parts: Parts = g.parts
+	parts.save_path = file
+	for place: String in ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]:
+		parts.find_place(place)
+	_check("finding places wins parts", parts.has("engine_turbo") and parts.has("paint_lime") and not parts.has("dock_wing"), "%d parts" % parts.owned.size())
+	_check("a locked part cannot be fitted", not parts.win("no_such_part") and _try_fit("dock_wing") == "wing_stock")
+	await _at(WorldMap.Downtown.COUNTER, 0.0)
+	_check("the shop offers itself at the counter", g.hud.at_shop)
+	_tap(g.hud._shop())
+	await _wait(3)
+	_check("the shop opens with the car on show", g.shop.visible and not g.hud.visible and g.garage["car"][0].visible)
+	g.shop._open_slot("engine")
+	(g.shop._list.get_node("engine_turbo") as Button).pressed.emit()
+	g.shop._open_slot("wheels")
+	(g.shop._list.get_node("wheels_light") as Button).pressed.emit()
+	_check("a chosen part is fitted", parts.fitted("engine") == "engine_turbo" and g.garage["car"][1].boost > 1.2)
+	g.shop.close()
+	await _wait(3)
+	_check("closing the shop gives the game back", g.hud.visible and not g.garage["car"][0].visible and g.me == g.Me.FOOT)
+	var again := Parts.new()
+	again.save_path = file
+	again.load_file()
+	_check("parts are still there next time", again.fitted("engine") == "engine_turbo" and again.fitted("wheels") == "wheels_light" and again.owned.size() == parts.owned.size() and again.found.size() == parts.found.size())
+	var broken := FileAccess.open(file, FileAccess.WRITE)
+	broken.store_string("[progress]\nowned=42\nfitted=[1]\nfound=\"x\"\nsettings=7\n")
+	broken.close()
+	var safe := Parts.new()
+	safe.save_path = file
+	safe.load_file()
+	_check("a damaged save does not stop the game", safe.fitted("paint") == "paint_coral" and safe.found.is_empty())
+	parts.save_path = ""
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	for id: String in ["engine_stock", "wheels_steel"]:
+		parts.fit(id)
+	_tap(g.hud._small(0))
+	await _wait(2)
+	var where: Vector3 = g.pos
+	_check("the menu pauses the game", paused and g.menu.visible and not g.hud.visible)
+	g.menu.settings()
+	g.menu.back()
+	g.menu.resume()
+	await _wait(2)
+	_check("resume carries on", not paused and g.hud.visible and g.pos.distance_to(where) < 0.5)
+
+
+func _try_fit(id: String) -> String:
+	g.parts.fit(id)
+	return g.parts.fitted(Parts.CATALOG[id].slot)
 
 
 ## Up the Core by lift, then off the edge after a cube.

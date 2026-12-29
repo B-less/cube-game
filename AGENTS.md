@@ -32,6 +32,8 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 | Vehicles you ride: seats, wheels, doors, robot legs | `game/car/vehicle.gd` (`KINDS` lists them all) |
 | Bridge | `game/car/bridge.gd`, and `bridge` in `game/world/world_map.gd` |
 | Docks crossing, Dock Wing and its save file | `game/docks_run.gd`, looks in `game/dock_art.gd` |
+| Parts, what is won, and the save file | `game/parts.gd`. To add a part: one line in `CATALOG`, then `g.parts.win("id")` |
+| Cube Works shop, menus | `game/ui/shop.gd`, `game/ui/menu.gd` (Claude) |
 | Glider flight, robot walking | `game/car/glider_physics.gd`, `game/car/robot_physics.gd` |
 | Rider's hands and feet on the bike | `game/actors/rider_pose.gd` |
 | Blender models | `tools/make_car.py`, `tools/make_vehicles.py`, helpers in `tools/kit.py` |
@@ -70,6 +72,11 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Everyone uses Godot **4.5** with the Compatibility renderer. Changing the version is the owner's decision.
 - Only one AI edits a `.tscn` or `.blend` file at a time. Git cannot combine two versions of a `.blend`.
 
+## Who is on what now
+- **GPT:** crossings, the parts they give, story. New crossing files go in `game/`. Give parts through `g.parts.win()`, do not make another save file.
+- **Claude:** Cube Works, saving, menus, traffic, speed. Owns `game/parts.gd`, `game/ui/shop.gd`, `game/ui/menu.gd`.
+- `game/game.gd` and `game/ui/hud.gd` are shared: keep changes there small.
+
 ## Next tasks
 - [x] **GPT:** the first playable run from its design: one ramp, one gap, jump it or bridge it. Add a reason to come back that is not a race: parts you win and see click into your car.
 - [x] **Claude:** a cyber city core with signs, stalls and lights.
@@ -77,7 +84,9 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - [x] **Claude:** bridge cube, with an edge that snaps to `WorldMap.gaps`.
 - [x] **Claude:** bike cube, with the runner landing on the seat.
 - [x] **Claude:** glider cube, then the giant robot cube.
-- [ ] Speed on low-cost tablets, once the owner has tried the APK.
+- [x] Speed on the owner's tablet: runs smoothly on Low.
+- [x] **Claude:** Cube Works as a working shop, one save file, start screen, pause and settings.
+- [ ] **Claude:** street traffic and people, music.
 
 ## Log
 - Claude: first playable version, then a full animation upgrade.
@@ -90,3 +99,5 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Claude: touch controls now follow every finger on its own, with pinch to zoom. Give new buttons a job in `Hud._job()`.
 - Claude: rebuilt the middle of the city around the Core, in a neon dusk, with 12 Blender models, lit windows, signs and flying traffic. The runner now dives after a cube thrown from high up. Keep `core_block_low` in step with `core_block`.
 - Owner: made the Cube Works parts shop in Blender. Claude exported it, with a light version for Low, and placed it beside the start.
+- Owner: tested on a tablet, Low graphics is smooth.
+- Claude: Cube Works now fits paint, wheels, wings, glow and engine. Finding places wins parts. Progress is saved in `user://progress.cfg` through `game/parts.gd`. Tests that build the game themselves save nothing and skip the start screen.

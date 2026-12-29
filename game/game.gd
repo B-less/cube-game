@@ -7,6 +7,10 @@ enum It { POCKET, WIND, AIR, READY, ROOF, DRIVE, FOLD }
 const GRAVITY := 17.0
 const RUN := 8.2
 
+var parts := Parts.new()
+var shop := Shop.new()
+var menu := Menu.new()
+var title := false # the start screen is up
 var docks := preload("res://game/docks_run.gd").new()
 var look := Look.new()
 var world := World.new()
@@ -91,6 +95,9 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
+	layer.add_child(shop)
+	layer.add_child(menu)
+	_make_menus()
 	hud.map = world.map
 	hud.thrown.connect(_throw)
 	hud.tapped.connect(fold)
@@ -103,8 +110,101 @@ func _ready() -> void:
 	look.quality_changed.connect(func(q: int) -> void: hud.quality = Look.NAMES[q])
 	look.load_quality()
 	hud.quality = Look.NAMES[look.quality]
+	if get_tree().current_scene == self: # a real game, not a test that builds its own
+		parts.save_path = "user://progress.cfg"
+	parts.load_file()
 	docks.setup(self)
 	restart()
+	if get_tree().current_scene == self:
+		_show_title()
+
+
+func _make_menus() -> void:
+	shop.setup(parts)
+	menu.setup(parts)
+	parts.changed.connect(_wear_parts)
+	hud.menu_pressed.connect(func() -> void:
+		menu.pause(look.quality)
+		hud.visible = false
+		hud.clear_input())
+	hud.shop_pressed.connect(_open_shop)
+	shop.closed.connect(func() -> void:
+		(garage["car"][0] as Vehicle).show_at(0.0)
+		cam.h_offset = 0.0
+		cam_at = pos + Vector3.UP * 1.4
+		hud.visible = true)
+	menu.resumed.connect(func() -> void: hud.visible = true)
+	menu.restart_pressed.connect(restart)
+	menu.title_pressed.connect(_show_title)
+	menu.quality_picked.connect(func(q: int) -> void: look.set_quality(q))
+	menu.play_pressed.connect(func() -> void:
+		title = false
+		hud.visible = true)
+
+
+## Everything that follows from the parts and settings the player has chosen.
+func _wear_parts() -> void:
+	for id: String in garage:
+		(garage[id][0] as Vehicle).dress(parts)
+	garage["car"][1].boost = parts.info("engine").push
+	hud.turn_speed = parts.settings.look
+	hud.found = parts.found
+	best = parts.best
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, parts.settings.volume)))
+
+
+func _show_title() -> void:
+	restart()
+	title = true
+	hud.visible = false
+	menu.set_quality(look.quality)
+	menu.title()
+
+
+func _open_shop() -> void:
+	if me != Me.FOOT or it != It.POCKET:
+		return
+	hud.visible = false
+	hud.clear_input()
+	vel = Vector3.ZERO
+	runner.visible = false
+	_cube.visible = false
+	shop.open()
+
+
+## The car turns slowly in front of the shop while the player tries parts on it.
+func _show_room(dt: float) -> void:
+	time += dt
+	var v: Vehicle = garage["car"][0]
+	var spot := WorldMap.Downtown.COUNTER + Vector3(0.0, 0.03, -3.6)
+	v.transform = Transform3D(Basis(Vector3.UP, time * 0.45 + 2.6), spot)
+	v.show_at(1.0)
+	docks.wear(self, dt)
+	cam.fov = 52.0
+	cam.position = spot + Vector3(1.6, 2.1, -7.4)
+	cam.look_at(spot + Vector3.UP * 0.75)
+	cam.h_offset = -1.75 # leaves room for the list on the left
+
+
+func _title_view(dt: float) -> void:
+	time += dt
+	var a := time * 0.06
+	cam.fov = 58.0
+	cam.position = pos + Vector3(-1.4 + sin(a) * 0.8, 1.5, -4.6)
+	cam.look_at(pos + Vector3(4.0 + sin(a) * 1.5, 4.2, 20.0))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST: # the phone's back button
+		if shop.visible:
+			shop.close()
+		elif menu.visible:
+			if menu.on_title:
+				get_tree().quit()
+			else:
+				menu.resume()
+		else:
+			hud.menu_pressed.emit()
 
 
 func restart() -> void:
@@ -321,6 +421,7 @@ func _seated() -> void:
 		elif took < best.get(kind, INF):
 			hud.say("New best", "%.2f seconds after the throw" % took)
 	best[kind] = minf(best.get(kind, INF), took)
+	parts.save()
 	hud.clock = "Best %s catch %.2f s" % [kind, best[kind]]
 
 
@@ -330,6 +431,14 @@ func _process(real: float) -> void:
 	if not _ready_to_play:
 		world.focus = pos
 		_ready_to_play = not world.loading()
+	if title:
+		world.focus = pos
+		_place_runner(real)
+		_title_view(real)
+		return
+	if shop.visible:
+		_show_room(real)
+		return
 	_keys(real)
 	var want := 1.0
 	if hud.aiming:
@@ -351,6 +460,8 @@ func _process(real: float) -> void:
 	_places()
 	world.focus = body.pos if me == Me.DRIVE else pos
 	docks.update(self, real)
+	hud.at_shop = me == Me.FOOT and it == It.POCKET and pos.distance_to(WorldMap.Downtown.COUNTER) < 3.4
+	hud.new_parts = parts.fresh.size()
 	hud.at = world.focus
 	hud.yaw = cam_yaw
 	hud.driving = me == Me.DRIVE
@@ -372,7 +483,11 @@ func _keys(dt: float) -> void: # for playing on a computer
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not (e is InputEventKey) or e.echo:
+	if not (e is InputEventKey) or e.echo or title or menu.visible:
+		return
+	if shop.visible:
+		if e.pressed and e.keycode == KEY_ESCAPE:
+			shop.close()
 		return
 	match e.keycode:
 		KEY_E when e.pressed:
@@ -383,6 +498,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_F when e.pressed: fold()
 		KEY_SPACE when e.pressed: _jump()
 		KEY_R when e.pressed: restart()
+		KEY_ESCAPE when e.pressed: hud.menu_pressed.emit()
+		KEY_Q when e.pressed and hud.at_shop: _open_shop()
 		KEY_G when e.pressed: hud.quality_pressed.emit()
 		KEY_1 when e.pressed: pick("car")
 		KEY_2 when e.pressed: pick("bike")
@@ -886,6 +1003,6 @@ func _places() -> void:
 	hud.place = name_
 	for m in world.map.landmarks:
 		if not hud.found.has(m.name) and Vector2(m.pos.x - here.x, m.pos.z - here.z).length() < 14.0:
-			hud.found[m.name] = true
-			hud.say(m.name, "Place found")
+			var won := parts.find_place(m.name)
+			hud.say(m.name, "Place found" if won.is_empty() else "Won: %s. Fit it at Cube Works" % ", ".join(won), 2.6 if won.is_empty() else 4.5)
 			sounds.play("found", -6.0)

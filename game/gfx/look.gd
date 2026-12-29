@@ -25,7 +25,7 @@ var _macro: NoiseTexture2D
 var _bump: NoiseTexture2D
 
 
-var _glow: GradientTexture2D
+static var _glow: GradientTexture2D
 
 
 func _ready() -> void:
@@ -152,14 +152,7 @@ func _make_materials() -> void:
 	_plain("car2", Color(0.12, 0.20, 0.32), 0.3, 0.5)
 	_plain("cube", Color(0.78, 1.0, 0.24), 0.4, 0.0, 1.6)
 	for n: String in ["neon_lime", "neon_aqua", "neon_orange", "neon_pink", "neon_violet"]:
-		var pool := StandardMaterial3D.new() # the light a lamp throws on the street
-		pool.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		pool.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		pool.disable_fog = true
-		pool.albedo_color = (mats[n].emission as Color) * 0.55
-		pool.albedo_texture = _round_glow()
-		mats["pool_" + n] = pool
+		mats["pool_" + n] = light_pool(mats[n].emission)
 	var shade := _plain("shade", Color(0.03, 0.03, 0.06, 0.46), 1.0)
 	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -179,7 +172,19 @@ func _make_materials() -> void:
 	mats["sea"] = sea
 
 
-func _round_glow() -> GradientTexture2D:
+## The round patch of light a lamp throws on the street.
+static func light_pool(color: Color) -> StandardMaterial3D:
+	var pool := StandardMaterial3D.new()
+	pool.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pool.disable_fog = true
+	pool.albedo_color = color * 0.55
+	pool.albedo_texture = _round_glow()
+	return pool
+
+
+static func _round_glow() -> GradientTexture2D:
 	if _glow == null:
 		var g := Gradient.new()
 		g.set_color(0, Color(1, 1, 1))

@@ -10,6 +10,8 @@ signal thrown(power: float, side: float)
 signal tapped
 signal jumped
 signal quality_pressed
+signal menu_pressed
+signal shop_pressed
 signal reset_pressed
 signal picked(kind: String)
 
@@ -36,6 +38,9 @@ var map: WorldMap
 var at := Vector3.ZERO
 var yaw := 0.0
 var found := {}
+var at_shop := false
+var new_parts := 0
+var turn_speed := 1.0 # how fast a finger turns the camera
 var dock_retry := false
 var dock_won := false
 var dock_title := ""
@@ -97,6 +102,11 @@ func _small(i: int) -> Rect2:
 	return Rect2(Vector2(size.x - (128 * (i + 1) + 14) * _unit, 14 * _unit), Vector2(118, 46) * _unit)
 
 
+func _shop() -> Rect2:
+	var s := Vector2(330, 74) * _unit
+	return Rect2(Vector2((size.x - s.x) / 2.0, size.y - s.y - 34 * _unit), s)
+
+
 func _notification(what: int) -> void:
 	# A call or the home button can swallow the moment the fingers lift.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
@@ -104,6 +114,8 @@ func _notification(what: int) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if not visible: # a menu is open
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			_press(e.index, e.position)
@@ -129,8 +141,11 @@ func _job(p: Vector2) -> String:
 		if not driving and _slot(i).grow(3).has_point(p):
 			picked.emit(COLORS.keys()[i])
 			return "button"
+	if at_shop and _shop().has_point(p):
+		shop_pressed.emit()
+		return "button"
 	if _small(0).has_point(p):
-		quality_pressed.emit()
+		menu_pressed.emit()
 		return "button"
 	if _small(1).has_point(p):
 		reset_pressed.emit()
@@ -173,7 +188,7 @@ func _drag(f: Dictionary, p: Vector2) -> void:
 				side = clampf(d.x / 190.0, -0.8, 0.8)
 		"look":
 			var free := _fingers.values().filter(func(o: Dictionary) -> bool: return o.job == "look")
-			look += moved / _unit / free.size()
+			look += moved / _unit / free.size() * turn_speed
 			if free.size() == 2:
 				var other: Dictionary = free[0] if is_same(free[1], f) else free[1]
 				var before: float = (f.at as Vector2).distance_to(other.at)
@@ -202,15 +217,17 @@ func _text(p: Vector2, s: String, px: float, c: Color, align := HORIZONTAL_ALIGN
 	draw_string(FONT, p, s, align, width, n, c)
 
 
-func _button(r: Rect2, s: String, on := false) -> void:
+func _button(r: Rect2, s: String, on := false, px := 21.0) -> void:
 	draw_rect(r, Color(0.03, 0.07, 0.08, 0.55))
 	draw_rect(r, LIME if on else Color(INK, 0.35), false, 2.0)
-	_text(r.position + Vector2(0, r.size.y * 0.66), s, 21, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	_text(r.position + Vector2(0, r.size.y * (0.66 if px < 24.0 else 0.62)), s, px, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 
 func _draw() -> void:
 	var u := _unit
-	_button(_small(0), quality)
+	_button(_small(0), "Menu")
+	if at_shop:
+		_button(_shop(), "Open Cube Works" + ("  (%d new)" % new_parts if new_parts > 0 else ""), true, 27.0)
 	_button(_small(1), "Retry" if dock_retry else "Restart")
 	_map(Rect2(Vector2(18, 18) * u, Vector2(176, 176) * u))
 	_text(Vector2(18, 220) * u, place, 22, INK)
