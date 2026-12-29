@@ -32,3 +32,19 @@ func build(route, map: WorldMap) -> MeshInstance3D:
 	node.transform = Transform3D(basis, route.start)
 	node.visibility_range_end = 165.0
 	return node
+
+
+## Nia's signal hangs in the open shaft. A single unlit mesh, visible from
+## every side of the deck even when the phone camera can't see the giant cube.
+func signal_cube() -> MeshInstance3D:
+	_bar(Vector3.ZERO, Vector3.ONE * 0.55, WHITE)
+	for axis in 3:
+		var size := Vector3.ONE * 0.09
+		size[axis] = 1.64
+		for x: float in [-0.78, 0.78]:
+			for y: float in [-0.78, 0.78]:
+				var corner := Vector3.ZERO
+				corner[(axis + 1) % 3] = x
+				corner[(axis + 2) % 3] = y
+				_bar(corner, size, Hud.LIME)
+	return _mesh()

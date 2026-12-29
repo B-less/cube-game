@@ -96,7 +96,11 @@ func _roofs() -> void:
 		_block(x - 13, ramp_end, 26, -49.0 - ramp_end, y)
 		_block(x - 13, far_edge, 26, -10 - far_edge, landing)
 		_gap(_point(x, -49, y), _point(x, far_edge, landing))
-		if _district == 1 and x != RUNWAY_X:
+		if _district == 0 and x != RUNWAY_X:
+			_city.crossing_edges.link = _city.gaps.back()
+		elif _district == 3 and x != RUNWAY_X:
+			_city.crossing_edges.sky = _city.gaps.back()
+		elif _district == 1 and x != RUNWAY_X:
 			_city.crossing_edges.kilns = _city.gaps.back()
 		elif _district == 3 and x == RUNWAY_X:
 			_city.crossing_edges.spire = _city.gaps.back()

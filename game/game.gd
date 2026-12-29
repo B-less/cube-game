@@ -342,6 +342,9 @@ func _throw(power: float, turn: float) -> void:
 
 func _launch() -> void:
 	var s := _shot(aim.x, aim.y)
+	if online.together.throw_at_core(s.yaw):
+		it = It.POCKET
+		return
 	if kind == "bridge":
 		_lay_bridge(s.yaw)
 		return
@@ -545,6 +548,7 @@ func _process(real: float) -> void:
 	hud.at_shop = me == Me.FOOT and it == It.POCKET and pos.distance_to(WorldMap.Downtown.COUNTER) < 3.4
 	hud.new_parts = parts.fresh.size()
 	crossings.update(self, real)
+	online.together.update()
 	hud.at = world.focus
 	hud.yaw = cam_yaw
 	hud.driving = me == Me.DRIVE or me == Me.RIDE

@@ -8,12 +8,16 @@ extends Node
 ##   lay {a, b}, unlay   their bridge
 ##   take {k}            "may I have the vehicle you threw?", to its owner
 ##   give {k, p, r, v, f, air}   the owner's yes. Without it nothing happens.
+##   sign {i}           index into Hud.SIGNS
+##   chorus             a throw towards the centre of the Core deck
+##   link, sky          crossing seen by a partner, never an instruction to grant a part
 ## New kinds of message are welcome: handle them in `_told()`, and never trust the values.
 
 const BEAT := 0.1 # seconds between positions
 
 var g: Node
 var net := Net.new()
+var together := preload("res://game/online/together.gd").new()
 var friends := {} # id -> Friend
 var ride := -1 # whose vehicle the player sits in
 var offer := {} # what the big button would do now: act, id, text
@@ -26,6 +30,7 @@ var _bridge_sent := false
 
 func setup(game: Node) -> void:
 	g = game
+	together.setup(g)
 	process_mode = PROCESS_MODE_ALWAYS
 	add_child(net)
 	net.joined.connect(_joined)
@@ -79,6 +84,7 @@ func _add(id: int) -> void:
 		return
 	var f := Friend.new(id)
 	friends[id] = f
+	together.room_changed()
 	g.add_child(f)
 
 
@@ -89,6 +95,7 @@ func _remove(id: int) -> void:
 		hop_off()
 	(friends[id] as Friend).queue_free()
 	friends.erase(id)
+	together.room_changed()
 	_decks()
 
 
@@ -130,7 +137,8 @@ func _process(dt: float) -> void:
 			net.tell({"t": "unlay"})
 	var b := Friend.pack(g, ride)
 	var same := b.slice(8) == _last
-	if same and _still < 0.5: # standing still costs almost nothing
+	# Even a stationary throw must be visible. The WIND flag is before byte 8.
+	if same and _still < 0.5 and g.it != g.It.WIND:
 		return
 	_last = b.slice(8)
 	_still = 0.0
@@ -241,7 +249,9 @@ func _told(id: int, m: Dictionary) -> void:
 	if not friends.has(id):
 		return
 	var f: Friend = friends[id]
-	match m.t:
+	match m.get("t"):
+		"sign", "chorus", "link", "sky":
+			together.receive(id, m)
 		"look":
 			f.wear(m.get("fit"))
 		"lay":

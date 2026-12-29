@@ -27,12 +27,15 @@ func setup(g: Node) -> void:
 		if g.parts.has(route.part):
 			_fit(g, route)
 	wear(g)
-	g.hud.map_tapped.connect(_next_pin)
+	g.hud.map_tapped.connect(_next_pin.bind(g))
 
 
-func _next_pin() -> void:
-	if phase == Phase.FREE:
-		_pin = -1 if _pin == routes.size() - 1 else _pin + 1
+func _next_pin(g: Node) -> void:
+	if phase != Phase.FREE:
+		return
+	if _pin < 0 and g.online.together.next_pin():
+		return
+	_pin = -1 if _pin == routes.size() - 1 else _pin + 1
 
 
 func reset() -> void:

@@ -14,6 +14,10 @@ signal menu_pressed
 signal shop_pressed
 signal map_tapped
 signal offer_pressed
+signal sign_pressed(index: int)
+
+const SIGNS := ["Throw it!", "Catch!", "Follow me", "Nice!"]
+var signs_visible := false
 signal reset_pressed
 signal picked(kind: String)
 
@@ -112,6 +116,10 @@ func _small(i: int) -> Rect2:
 	return Rect2(Vector2(size.x - (128 * (i + 1) + 14) * _unit, 14 * _unit), Vector2(118, 46) * _unit)
 
 
+func _sign(i: int) -> Rect2:
+	return Rect2(Vector2(18 + 121 * (i % 2), 316 + 58 * floori(i / 2.0)) * _unit, Vector2(114, 51) * _unit)
+
+
 func _shop() -> Rect2:
 	var s := Vector2(330, 74) * _unit
 	return Rect2(Vector2((size.x - s.x) / 2.0, size.y - s.y - 34 * _unit), s)
@@ -147,6 +155,11 @@ func _press(id: int, p: Vector2) -> void:
 
 ## Decides what a new finger is for, and does what its button says.
 func _job(p: Vector2) -> String:
+	if signs_visible:
+		for i in SIGNS.size():
+			if _sign(i).has_point(p):
+				sign_pressed.emit(i)
+				return "button"
 	for i in 5:
 		if not driving and _slot(i).grow(3).has_point(p):
 			picked.emit(COLORS.keys()[i])
@@ -258,6 +271,9 @@ func _draw() -> void:
 	_text(Vector2(18, 267) * u, "Tap map for crossings", 17, INK)
 	if room != "":
 		_text(Vector2(18, 294) * u, room, 19, LIME)
+	if signs_visible:
+		for i in SIGNS.size():
+			_button(_sign(i), SIGNS[i], false, 22)
 	# joystick
 	var home := Vector2(150 * u, size.y - 130 * u)
 	for f: Dictionary in _fingers.values():

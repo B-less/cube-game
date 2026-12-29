@@ -1,5 +1,5 @@
 extends SceneTree
-## Two whole games in one room, through the real room server.
+## Two to four whole games in one room, through the real room server.
 ##   cd server && npm install && npm run dev      (in another window)
 ##   godot --headless --path . -s tests/online.gd
 ## Runs in real time, so do not use --fixed-fps. CUBE_SERVER picks another server.
@@ -159,6 +159,17 @@ func _go() -> void:
 	a.fold()
 	_check("folded, it is gone for both", await _until(func() -> bool: return b.world.map.friend_bridges.is_empty(), 3.0))
 
+	# Joint crossings and the Core use real throws on the same delayed line.
+	await _signs()
+	# The passenger's position makes a round trip. Simulate a third of
+	# a second each way, on top of the renderer's interpolation delay.
+	for net: Net in [a.online.net, b.online.net]:
+		net.lag = 0.33
+	await _duos()
+	for net: Net in [a.online.net, b.online.net]:
+		net.lag = 0.12
+	await _core_group()
+
 	# bad moments
 	b.online.net._quiet = 100.0 # as if the signal went away without a word
 	_check("a dropped line is noticed", await _until(func() -> bool: return b.online.net.state == Net.State.AGAIN, 6.0))
@@ -179,6 +190,7 @@ func _go() -> void:
 	_check("nonsense from a friend does no harm", a.me == 0 and a.pos.is_finite() and fb.pos.is_finite() and a.world.map.friend_bridges.is_empty())
 	b.online.leave()
 	_check("leaving is seen", await _until(func() -> bool: return a.online.friends.is_empty(), 4.0))
+	_check("last player has no co-op UI", not a.hud.signs_visible and not a.online.together.pairs[0].marker.visible and a.online.together.throws.is_empty())
 	a.online.leave()
 	for g: Node in [a, b]:
 		g.set_process(false)
@@ -186,3 +198,111 @@ func _go() -> void:
 		g.queue_free()
 	await _sleep(0.3)
 	quit(1 if bad > 0 else 0)
+
+
+func _duos() -> void:
+	a.restart()
+	b.restart()
+	var together = a.online.together
+	var link = together.pairs[0].route
+	var sky = together.pairs[1].route
+	var forward := Vector2(0, 1)
+	var span: Dictionary = link.legs[0]
+	_put(b, span.a - link.way * 5)
+	b.pick("bridge")
+	b._throw(0.4, 0)
+	_put(a, link.start)
+	a.pick("car")
+	_check("the Link bridge snaps to both roofs", await _until(func() -> bool: return b.it == b.It.READY and a.online.friends[1].it == Friend.IT.READY, 4.0))
+	b.online.net.tell({"t": "link"}, 0)
+	await _sleep(0.6)
+	_check("a bridge or a message alone wins nothing", not a.parts.has("link_glow") and not b.parts.has("link_glow"))
+	a.hud.stick = forward
+	a._throw(0.25, 0)
+	var won := await _until(func() -> bool: return a.parts.has("link_glow") and b.parts.has("link_glow"), 9.0)
+	_check("driver and builder both earn Link glow", won, str(a.body.pos))
+	_check("Cube Works fits both glows", a.parts.fitted("glow") == "link_glow" and b.parts.fitted("glow") == "link_glow")
+	a.restart()
+	b.restart()
+	_put(a, sky.start, -PI / 2)
+	_put(b, sky.start + Vector3(0, 0, 3), -PI / 2)
+	a.pick("robot")
+	a._throw(0.3, 0)
+	await _until(func() -> bool: return a.car.formed == 1, 9.0)
+	a.hud.stick = forward
+	await _until(func() -> bool: return a.me == a.Me.DRIVE, 6.0)
+	a.hud.stick = Vector2.ZERO
+	await _sleep(1.0)
+	_put(b, a.body.pos + Vector3(0, 0, 2))
+	if await _until(func() -> bool: return b.online.offer.get("act") == "ride", 4.0):
+		b.online.accept()
+	_check("the second player rides Robot", await _until(func() -> bool: return a.online.friends[1].me == a.Me.RIDE, 3.0))
+	a.hud.stick = forward
+	await _until(func() -> bool: return a.body.pos.x < sky.legs[0].a.x + 4.5, 7.0)
+	a._jump()
+	won = await _until(func() -> bool: return a.parts.has("sky_rims") and b.parts.has("sky_rims"), 7.0)
+	_check("robot pilot and passenger both earn Sky rims", won, str(a.body.pos))
+	_check("Cube Works fits both rims", a.parts.fitted("wheels") == "sky_rims" and b.parts.fitted("wheels") == "sky_rims")
+	a.restart()
+	b.restart()
+
+
+func _signs() -> void:
+	var fa: Friend = b.online.friends[0]
+	a.hud.stick = Vector2(0.1, 0)
+	for i in Hud.SIGNS.size():
+		a.hud._press(7, a.hud._sign(i).get_center())
+		a.hud._release(7)
+		_check("one tap shows " + Hud.SIGNS[i], await _until(func() -> bool: return fa.sign == Hud.SIGNS[i], 3.0) and a.online.together._label.text == Hud.SIGNS[i] and a.hud.stick.x > 0)
+	a.hud.stick = Vector2.ZERO
+	for i: Variant in [-1, 4, 0.5, "Nice!", false, [], null]:
+		a.online.net.tell({"t": "sign", "i": i})
+	a.online.net.tell({"t": "sign", "i": 0, "name": "x"})
+	a.online.net.tell({"t": "chorus"})
+	await _sleep(0.7)
+	_check("invalid signs and street throws are ignored", fa.sign == "Nice!" and b.online.together.throws.is_empty())
+	_check("signs fade", await _until(func() -> bool: return fa.sign == "" and not a.online.together._label.visible, 4.5))
+	for title: String in ["DOCKS LINK", "SPIRE LIFT", "NIA", "KILNS"]:
+		a.hud.map_tapped.emit()
+		await process_frame
+		_check("map points to " + title, a.hud.dock_title.begins_with(title))
+
+
+func _core_group() -> void:
+	var group := [a, b]
+	for count in [2, 3, 4]:
+		if count > 2:
+			var other := _game()
+			other.online.net.join(a.online.net.code)
+			group.append(other)
+			_check("room has %d players" % count, await _until(func() -> bool:
+				return group.all(func(g: Node) -> bool: return g.online.friends.size() == count - 1), 8.0))
+		for i in count:
+			var g: Node = group[i]
+			g.restart()
+			g.world.core.calm = 0.0
+			g.pick("car")
+			var yaw: float = i * PI * 0.5
+			_put(g, Vector3(-13 * sin(yaw), 42, -13 * cos(yaw)), yaw)
+		await _sleep(1.2)
+		if count == 2:
+			b.online.net.tell({"t": "chorus"})
+			await _sleep(0.7)
+			_check("a message without throwing on deck is ignored", a.online.together.throws.is_empty())
+		a._throw(0.4, 0)
+		await _sleep(0.5)
+		a._throw(0.4, 0)
+		for i in range(1, count - 1):
+			group[i]._throw(0.4, 0)
+		await _sleep(2.6)
+		_check("one seat cannot fill two places in %d" % count, group.all(func(g: Node) -> bool:
+			return g.online.together.throws.size() == count - 1 and g.world.core.calm <= 0))
+		group.back()._throw(0.4, 0)
+		_check("%d throw together and Nia quiets the Core" % count, await _until(func() -> bool:
+			return group.all(func(g: Node) -> bool: return g.world.core.calm > 0 and g.it == g.It.POCKET and g.hud._said.contains("Nia")), 5.0))
+	for g: Node in group.slice(2):
+		g.online.leave()
+		g.set_process(false)
+		await _until(func() -> bool: return not g.world.loading(), 20.0)
+		g.queue_free()
+	await _until(func() -> bool: return a.online.friends.size() == 1, 5.0)
