@@ -12,7 +12,7 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 - **The Godot game** in `game/`: an open-world island with GPT's city in the centre, a port, suburbs, an airfield, farmland and forest hills. Run, throw, jump in, drive, drive on roofs, fold.
 - **The look** comes from the owner's other game, RIFTLINE: `game/gfx/` draws concrete, brick, asphalt and steel in shaders, with no texture files.
 - `index.html` is the first browser version. Keep it as the reference for how the throw should feel.
-- Not yet tested on a real phone or tablet.
+- The owner tested online play on two devices and Low graphics on a tablet.
 
 ## Where things are
 | Part | File |
@@ -34,6 +34,7 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 | Docks crossing and Dock Wing | `game/docks_run.gd`, looks in `game/dock_art.gd` |
 | Parts, what is won, and the save file | `game/parts.gd`. To add a part: one line in `CATALOG`, then `g.parts.win("id")` |
 | Playing online: rooms, friends, catching and riding | `game/online/` (`online.gd` lists the messages), server in `server/` |
+| Quick signs and Nia’s Core event, two-player crossings | `game/online/together.gd`, `game/crossings/pair.gd` |
 | Cube Works shop, menus | `game/ui/shop.gd`, `game/ui/menu.gd` (Claude) |
 | Six more crossings, gates, parts and Nia's messages | `game/crossings/` |
 | Glider flight, robot walking | `game/car/glider_physics.gd`, `game/car/robot_physics.gd` |
@@ -90,7 +91,7 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - [x] Speed on the owner's tablet: runs smoothly on Low.
 - [x] **Claude:** Cube Works as a working shop, one save file, start screen, pause and settings.
 - [x] **Claude:** online rooms for 4: see friends, catch their cubes, ride along, share bridges.
-- [ ] **GPT:** crossings for two or more players, the Core event, and quick signs ("Throw it!", "Catch!"). Send them with `online.net.tell()` and check every value that comes in. No typed text and no names: that keeps players safe and keeps us clear of chat rules.
+- [x] **GPT:** crossings for two or more players, the Core event, and quick signs ("Throw it!", "Catch!"). Send them with `online.net.tell()` and check every value that comes in. No typed text and no names: that keeps players safe and keeps us clear of chat rules.
 - [ ] **Claude:** street traffic and people, music.
 
 ## Log
@@ -108,3 +109,4 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Claude: Cube Works now fits paint, wheels, wings, glow and engine. Finding places wins parts. Progress is saved in `user://progress.cfg` through `game/parts.gd`. Tests that build the game themselves save nothing and skip the start screen.
 - GPT: added six crossings, minimap directions, six saved cosmetic parts and Nia's story. Claude joined these with Cube Works: every crossing part is in `Parts.CATALOG` and can be taken off and put back.
 - Claude: online play. Each phone runs its own player and sends its position 10 times a second. The room server runs on the owner's Cloudflare account (free plan) at `cube-game.b-less.workers.dev`. Raise `Net.VERSION` when old and new builds can no longer play together. To test: `cd server && npm run dev`, then `godot --headless --path . -s tests/online.gd`.
+- GPT: added four one-tap signs, Docks Link and Spire Lift with shared parts, and Nia’s Core event for 2–4 players. Tap the map in a room to find them.

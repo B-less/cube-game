@@ -9,6 +9,8 @@ const KINDS := ["car", "bike", "glider", "robot", "bridge"]
 const SIZE := 60 # bytes in one position message
 const IT := {"POCKET": 0, "WIND": 1, "AIR": 2, "READY": 3, "ROOF": 4, "DRIVE": 5, "FOLD": 6}
 
+var sign := ""
+var wind_at := -3000 # local time of the last throw seen in position updates
 var id := 0
 var me := 0 # as in game.gd: FOOT, LEAP, DRIVE, RIDE
 var it := 0
@@ -132,6 +134,8 @@ func hear(b: PackedByteArray) -> void:
 		late = 0.0
 	# wait longer when messages arrive unevenly, and slowly less when the line is good
 	_delay = clampf(maxf(late + 0.13, _delay - 0.004), 0.15, 0.6)
+	if s.me == 0 and s.it == IT.WIND:
+		wind_at = Time.get_ticks_msec()
 	heard = 0.0
 	_snaps.append(s)
 	if _snaps.size() > 30:
@@ -237,7 +241,7 @@ func advance(dt: float, eye: Vector3, host_car: Vehicle, host_kind: String) -> v
 	_hand_cube(dt)
 	_name.position = (pos + Vector3.UP * (8.6 if kind == "robot" else 2.0) if me == 2 else runner.position + Vector3.UP * 2.25)
 	var away := _name.position.distance_to(eye)
-	_name.text = NAMES[id] if away < 60.0 else "%s  %d m" % [NAMES[id], roundi(away)]
+	_name.text = sign if sign != "" else NAMES[id] if away < 60.0 else "%s  %d m" % [NAMES[id], roundi(away)]
 	_name.modulate.a = 0.45 if heard > 2.0 else 1.0
 
 

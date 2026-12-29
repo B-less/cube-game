@@ -16,6 +16,7 @@ var _many := MultiMesh.new()
 var _cube := Node3D.new()
 var _t := 0.0
 var _burst := 0.0
+var calm := 0.0
 var _told := false
 
 
@@ -77,7 +78,8 @@ func burst() -> void:
 
 
 func _process(dt: float) -> void:
-	_t += dt
+	calm = maxf(0, calm - dt)
+	_t += dt * (0.12 if calm > 0 else 1.0)
 	_burst = maxf(0.0, _burst - dt / 2.6)
 	_pose()
 
@@ -93,6 +95,8 @@ func _pose() -> void:
 		# closed, then open one by one, then snap home one by one
 		var out := smoothstep(0.30 + late, 0.46 + late, now) - smoothstep(0.62 + late, 0.70 + late, now)
 		out = maxf(out, smoothstep(0.0, 0.25, _burst) * smoothstep(1.0, 0.75, _burst) * 1.5)
+		if calm > 0:
+			out *= smoothstep(17.0, 18.0, calm)
 		var way := cell.normalized() if i != 13 else Vector3.ZERO
 		var spin := Basis(Vector3(cell.z, 1.0, cell.x).normalized(), out * PI / 2.0 * (1.0 if i % 2 == 0 else -1.0))
 		_many.set_instance_transform(i, Transform3D(spin, cell * BLOCK + way * out * 5.6))
