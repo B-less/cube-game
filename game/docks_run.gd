@@ -159,7 +159,7 @@ func _show_hint(g: Node, p: Vector3, dx: float) -> void:
 		Phase.IDLE:
 			if p.distance_to(path.start) < 16.0 and g.me == g.Me.FOOT:
 				hud.dock_target = path.start
-				hud.dock_hint = "Run through the cyan gate"
+				hud.dock_hint = "Run and throw at the cyan gate" if g.kind in ["car", "bike"] else "Run through the cyan gate"
 		Phase.WON:
 			hud.dock_title = "DOCK WING" if _saved else "DOCK WING  /  SAVE FAILED"
 			hud.dock_hint = "Crossing complete  ·  Tap Retry"

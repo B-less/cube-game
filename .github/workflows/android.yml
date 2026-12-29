@@ -102,7 +102,7 @@ jobs:
           retention-days: 14
 
       - name: Put it on the Releases page
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/open-world' || github.ref == 'refs/heads/claude/vehicles')
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/open-world' || github.ref == 'refs/heads/claude/vehicles' || github.ref == 'refs/heads/claude/first-run-check')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

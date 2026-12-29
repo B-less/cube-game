@@ -26,6 +26,7 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 | How the parts fly together (GPT) | `game/car/forming.gd` |
 | Vehicles you ride: seats, wheels, doors, robot legs | `game/car/vehicle.gd` (`KINDS` lists them all) |
 | Bridge | `game/car/bridge.gd`, and `bridge` in `game/world/world_map.gd` |
+| Docks crossing, Dock Wing and its save file | `game/docks_run.gd`, looks in `game/dock_art.gd` |
 | Glider flight, robot walking | `game/car/glider_physics.gd`, `game/car/robot_physics.gd` |
 | Rider's hands and feet on the bike | `game/actors/rider_pose.gd` |
 | Blender models | `tools/make_car.py`, `tools/make_vehicles.py`, helpers in `tools/kit.py` |
@@ -39,6 +40,7 @@ Metres, seconds, y is up, everything faces +z. `it` in `game.gd` is the state of
 ```
 godot --headless --path . --import
 godot --headless --path . -s tests/run.gd
+godot --headless --fixed-fps 60 --path . -s tests/play.gd
 ```
 GitHub runs the same tests, then builds the APK.
 
@@ -78,3 +80,4 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Claude: judged GPT's trials. Built the open world in Godot with RIFTLINE's graphics, GPT's city and forming, a Blender car, roof grip, tests and the APK build. Changed one line of GPT's forming so parts lock harder.
 - Claude: modelled the bike, glider, giant robot and bridge in Blender and made all four work in the game, with a cube picker. Added `tests/play.gd`, which throws, rides and folds every cube in the real game.
 - GPT: built the Docks crossing for all five cubes, added one-tap retries and the saved Dock Wing, and tested each crossing in `tests/play.gd`.
+- Claude: reviewed the Docks crossing. Removed a street lamp from its approach and kept every ramp's run-up clear, made the gap 8 m so a late throw can still win, and showed the throw tip before the gate.

@@ -29,6 +29,15 @@ func _run() -> void:
 	map.build(1)
 	_check("start is clear", map._free(Vector2(map.spawn.x + 0.0, map.spawn.z), 2.0) or map.walls_near(map.spawn).is_empty())
 
+	var posts := 0
+	for r in map.ramps: # nothing thin to crash into on the way to a ramp
+		var way := Vector3(r.run.x, 0, r.run.y).normalized()
+		for i in 24:
+			for w in map.walls_near(r.a - way * float(i)):
+				var off: Vector3 = w.get_center() - (r.a - way * float(i))
+				posts += int(minf(w.size.x, w.size.z) < 1.0 and Vector2(off.x, off.z).length() < 3.5)
+	_check("run-ups are clear of lamps and trees", posts == 0, "%d in the way" % posts)
+
 	var up := 0
 	for r in map.ramps: # every ramp must lead onto its roof
 		var way := Vector3(r.run.x, 0, r.run.y).normalized()

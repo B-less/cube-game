@@ -8,6 +8,7 @@ extends RefCounted
 ## the west, an airfield in the south, and farmland and forest hills in the north,
 ## joined by one loop road. Everything is an island, so the edge is the sea.
 
+const RUN_UP := 26.0 # metres kept free of lamps and trees before every ramp
 const CityCore := preload("res://game/world/city_core.gd")
 const CHUNK := 64.0
 const CELL := 16.0
@@ -349,8 +350,9 @@ func _free(p: Vector2, room: float) -> bool:
 		if r.grow(-0.3).has_point(p):
 			return false
 	for r in ramps:
-		var a := Vector2(r.a.x, r.a.z)
-		if Rect2(a, Vector2.ZERO).expand(a + r.run).grow(r.width / 2.0 + 1.0).has_point(p):
+		var foot := Vector2(r.a.x, r.a.z)
+		var a: Vector2 = foot - (r.run as Vector2).normalized() * RUN_UP
+		if Rect2(a, Vector2.ZERO).expand(foot + r.run).grow(r.width / 2.0 + 1.0).has_point(p):
 			return false
 	for b: AABB in _solids.get(_cell(p.x, p.y), []):
 		if Rect2(b.position.x, b.position.z, b.size.x, b.size.z).grow(room).has_point(p):

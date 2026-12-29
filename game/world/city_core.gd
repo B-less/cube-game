@@ -84,7 +84,7 @@ func _roofs() -> void:
 		# A short takeoff deck preserves the jump from an ordinary running
 		# throw. A slightly lower landing also lets the robot clear the lip.
 		if _district == 0 and x == RUNWAY_X:
-			gap = 9.0
+			gap = 8.0
 			ramp_start = -77.0
 			ramp_end = -59.0
 			landing = 3.8
