@@ -31,6 +31,16 @@ var _hand := -1
 var _speed := 0.0
 var _air := 0.0
 var _seat := 0.0
+var _armed := 0.0
+var _weapon := "" # what is in the right hand, "" for nothing
+var _weapons := {} # id -> its model, made when first needed
+var _fist: BoneAttachment3D
+var _armed_clip: AnimationNodeAnimation
+
+## Where a weapon sits in the right hand, so that it points ahead in the aiming pose.
+const FIST := {
+	"gun": Transform3D(Vector3(-0.998592, 0.021386, -0.048549), Vector3(-0.04398, 0.178036, 0.983041), Vector3(0.029667, 0.983792, -0.176844), Vector3(-0.002199, 0.093902, 0.049152)),
+	"breaker": Transform3D(Vector3(-0.48123, -0.611243, -0.628331), Vector3(0.795517, -0.003448, -0.605922), Vector3(0.368199, -0.791436, 0.487913), Vector3(0.16569, -0.271146, 0.219561))}
 
 
 func _ready() -> void:
@@ -199,8 +209,17 @@ func _build_tree(player: AnimationPlayer) -> void:
 	b.add_node("air", AnimationNodeBlend2.new())
 	b.connect_node("air", 0, "pace")
 	b.connect_node("air", 1, "jump_clip")
-	var last := "air"
-	for shot: Array in [["throw", "Punch_Cross", true, 0.06, 0.22, 1.7], ["catch", "Interact", true, 0.12, 0.25, 2.6], ["land", "Jump_Land", false, 0.05, 0.25, 1.9], ["roll", "Roll", false, 0.08, 0.2, 1.75], ["wind", "Punch_Jab", true, 0.1, 0.1, 0.0]]:
+	_armed_clip = _clip("Pistol_Aim_Neutral")
+	b.add_node("armed_clip", _armed_clip)
+	var armed := AnimationNodeBlend2.new()
+	armed.filter_enabled = true
+	for bone: String in UPPER:
+		armed.set_filter_path(NodePath("%s:%s" % [_model.get_path_to(skeleton), bone]), true)
+	b.add_node("armed", armed)
+	b.connect_node("armed", 0, "air")
+	b.connect_node("armed", 1, "armed_clip")
+	var last := "armed"
+	for shot: Array in [["throw", "Punch_Cross", true, 0.06, 0.22, 1.7], ["catch", "Interact", true, 0.12, 0.25, 2.6], ["land", "Jump_Land", false, 0.05, 0.25, 1.9], ["roll", "Roll", false, 0.08, 0.2, 1.75], ["wind", "Punch_Jab", true, 0.1, 0.1, 0.0], ["fire", "Pistol_Shoot", true, 0.02, 0.1, 1.6], ["swing", "Sword_Attack", true, 0.05, 0.2, 1.7]]:
 		var one := AnimationNodeOneShot.new()
 		one.fadein_time = shot[3]
 		one.fadeout_time = shot[4]
@@ -226,6 +245,8 @@ func _build_tree(player: AnimationPlayer) -> void:
 	tree.set("parameters/catch_pace/scale", 2.4)
 	tree.set("parameters/land_pace/scale", 1.9)
 	tree.set("parameters/roll_pace/scale", 1.75)
+	tree.set("parameters/fire_pace/scale", 1.6)
+	tree.set("parameters/swing_pace/scale", 1.7)
 
 
 func move(speed: float, airborne: bool, seated: bool, dt: float) -> void:
@@ -238,6 +259,8 @@ func move(speed: float, airborne: bool, seated: bool, dt: float) -> void:
 	tree.set("parameters/pace/scale", clampf(_speed / 7.2, 1.0, 1.25) if _speed > 6.0 else 1.0)
 	tree.set("parameters/air/blend_amount", _air)
 	tree.set("parameters/drive/blend_amount", _seat)
+	_armed = move_toward(_armed, float(_weapon != ""), dt * 6.0)
+	tree.set("parameters/armed/blend_amount", _armed)
 
 
 ## Take hold of a bike. The points are in the runner's space, left then right.
@@ -247,6 +270,32 @@ func grip(on: bool, dt: float, grips: Array[Vector3] = [], pegs: Array[Vector3] 
 	if on:
 		rider.grips = grips
 		rider.pegs = pegs
+
+
+## Take a weapon into the hand, or put it away with "".
+func hold(id: String) -> void:
+	if id == _weapon:
+		return
+	if _weapons.has(_weapon):
+		_weapons[_weapon].visible = false
+	_weapon = id
+	if id == "":
+		return
+	if _fist == null:
+		_fist = BoneAttachment3D.new()
+		_fist.bone_name = "hand_r"
+		skeleton.add_child(_fist)
+	if not _weapons.has(id):
+		var m := Weapons.model(id)
+		m.transform = FIST["breaker" if id == "breaker" else "gun"]
+		_fist.add_child(m)
+		_weapons[id] = m
+	_weapons[id].visible = true
+	_armed_clip.animation = P + ("Sword_Idle" if id == "breaker" else "Pistol_Aim_Neutral")
+
+
+func weapon_at(at: Vector3) -> Vector3:
+	return _weapons[_weapon].global_transform * at if _weapons.has(_weapon) else hand()
 
 
 func play(shot: String) -> void:

@@ -405,6 +405,8 @@ func _map(r: Rect2) -> void:
 		var p: Vector2 = spot.call(Vector2(m.pos.x, m.pos.z))
 		var edge := p.clamp(inner.position, inner.end)
 		draw_rect(Rect2(edge - Vector2(4, 4) * _unit, Vector2(8, 8) * _unit), Color(LIME, 0.35) if found.has(m.name) else LIME)
+	var gate: Vector2 = spot.call(Vector2(Portal.CITY.x, Portal.CITY.z)).clamp(inner.position, inner.end)
+	draw_arc(gate, 6.5 * _unit, 0, TAU, 20, Color(1.0, 0.55, 0.2), 3.0 * _unit)
 	for friend in friends:
 		var p: Vector2 = spot.call(Vector2(friend.at.x, friend.at.z))
 		draw_circle(p.clamp(inner.position, inner.end), 6.5 * _unit, Color(0, 0, 0, 0.6))

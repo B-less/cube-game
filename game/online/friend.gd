@@ -33,6 +33,11 @@ var grounded := 0
 var formed := 0.0
 var deck := {} # the bridge they have laid, like WorldMap.bridge
 var parts := Parts.new()
+# in the Breakfield, see game/battle/duel.gd
+var field := false
+var out := false
+var health := 100.0
+var weapon := "snap"
 var heard := 0.0 # seconds since the last message
 var runner := Runner.new()
 
@@ -298,7 +303,7 @@ func _body(s: Dictionary, host_car: Vehicle, host_kind: String, dt: float) -> vo
 		Seats.ride(runner, host_car, host_kind, dt)
 	else:
 		runner.grip(false, dt)
-		runner.visible = true
+		runner.visible = not out
 		runner.transform = Transform3D(Basis(Vector3.UP, yaw), feet)
 		runner.move(Vector2(s.run.x, s.run.z).length() if me == 0 else 0.0, s.air or me == 1, false, dt)
 
@@ -309,7 +314,7 @@ func _hand_cube(dt: float) -> void:
 	if kind == "bridge" and it != IT.POCKET and it != IT.WIND:
 		return
 	if it == IT.POCKET or it == IT.WIND:
-		_cube.visible = me == 0
+		_cube.visible = me == 0 and not field
 		_cube.position = hand
 		_cube.scale = Vector3.ONE
 	elif it == IT.AIR and formed < 0.22:

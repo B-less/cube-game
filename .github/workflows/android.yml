@@ -86,6 +86,10 @@ jobs:
         run: timeout 300 ~/godot/godot --headless --path . -s tests/run.gd
       - name: Play every cube
         run: timeout 300 ~/godot/godot --headless --fixed-fps 60 --path . -s tests/play.gd
+      - name: Fight on the Breakfield
+        run: |
+          timeout 300 ~/godot/godot --headless --fixed-fps 60 --path . -s tests/battle.gd
+          timeout 300 ~/godot/godot --headless --fixed-fps 60 --path . -s tests/breakfield.gd
 
       - name: Play together through a room server on this machine
         run: |

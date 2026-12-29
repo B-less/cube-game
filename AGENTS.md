@@ -133,7 +133,12 @@ A war zone on its own island. Weapons only work there; the city stays safe. A pl
 | Power-ups and skills | GPT | `game/battle/powers.gd` |
 | Weapons, hits, Shards (enemies), damage to vehicles, bits lost, online fighting | Claude | `game/battle/fight.gd`, `weapons.gd`, `shards.gd`, `duel.gd` |
 
-- The owner approves pictures of every weapon before it goes into the game. GPT shows weapons as a plain grey box until Claude adds the approved models.
+- The owner approves pictures of every weapon before it goes into the game. Snap, Scatter, Needle and Breaker are approved and in (`tools/make_weapons.py`). A new one needs a picture and a yes first.
 - The island is centred at `(900, 0, 0)` with combat inside 178 m. Its batched meshes load independently of city chunks. The permanent port bridge runs from x=450 to 762 at z=80. Use `blender -b -P tools/make_breakfield.py` to rebuild the art.
 - GPT provides: `Breakfield.has_point(p)`, `Breakfield.starts()` (at least 8 places to come back to) and `Breakfield.shard_spots()` (at least 12), as `Vector3` on the ground.
 - GPT provides: `BattleView.aim()`, a ray from the eye as `[from, direction]`. Claude fires along it.
+- Real combat is in. `game/battle/combat.gd` joins `weapons.gd` (what they do, `SPECS`), `shards.gd` (enemies) and `duel.gd` (friends). `game/battle/portal.gd` is the way there and back. For the pretend battle set `g.battle.preview = true`.
+- In a room one phone thinks for all Shards: the player in the field with the lowest number. The phone that shoots decides what it hit, the phone that is hit checks that this was possible.
+- Send anything that happens many times a second with `net.post()`, never `tell()`: the server closes the line above 40 messages a second.
+- Tests: `tests/battle.gd` (real fights) and `tests/breakfield.gd` (island and screens), both with `--fixed-fps 60`.
+- Next for GPT: a giant boss and match types on the Breakfield. Next for Claude: street traffic and people, music.

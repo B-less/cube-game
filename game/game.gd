@@ -8,6 +8,8 @@ const GRAVITY := 17.0
 const RUN := 8.2
 
 var battle := BattleView.new()
+var combat := Combat.new()
+var portal := Portal.new()
 var parts := Parts.new()
 var shop := Shop.new()
 var chat := Chat.new()
@@ -139,12 +141,11 @@ func _ready() -> void:
 	_make_online()
 	add_child(battle)
 	battle.setup(self)
-	menu.field_pressed.connect(func() -> void:
-		restart()
-		pos = Breakfield.starts()[0]
-		yaw = PI/2
-		cam_yaw = yaw
-		cam_at = pos + Vector3.UP*1.6)
+	add_child(combat)
+	combat.setup(self)
+	add_child(portal)
+	portal.setup(self)
+	menu.field_pressed.connect(func() -> void: portal.travel(true))
 	restart()
 	if get_tree().current_scene == self:
 		_show_title()
@@ -609,7 +610,10 @@ func _process(real: float) -> void:
 	_bits_step(dt, real)
 	_draw_cube(dt)
 	_draw_aim()
+	portal.frame(real)
 	battle.frame(real)
+	if not battle.preview:
+		combat.frame(real)
 	if not battle.foot:
 		_camera(real)
 	_places()
@@ -658,6 +662,18 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		if e.pressed and e.keycode == KEY_ESCAPE:
 			shop.close()
 		return
+	if battle.foot and e.pressed: # fighting on a computer. F fires and Shift aims, see BattleView
+		match e.keycode:
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				battle.fight.weapon = BattleHud.WEAPONS[e.keycode - KEY_1]
+				return
+			KEY_Z, KEY_X:
+				battle.powers.use(0 if e.keycode == KEY_Z else 1, self)
+				return
+			KEY_V:
+				battle.first = not battle.first
+				return
+			KEY_F: return
 	match e.keycode:
 		KEY_E when e.pressed:
 			if it == It.POCKET:
@@ -724,7 +740,7 @@ func _move_me(dt: float) -> void:
 		if push.length() > 0.08:
 			var pace := RUN * battle.fight.boost("speed") if battle.foot else RUN
 			flat = flat.lerp(push.limit_length(1.0) * pace, 1.0 - exp(-(1.8 if air else 9.0) * dt))
-			if not hud.aiming:
+			if not hud.aiming and not battle.foot:
 				yaw = lerp_angle(yaw, atan2(push.x, push.z), 1.0 - exp(-11.0 * dt))
 		else:
 			flat *= exp(-(0.5 if air else 8.0) * dt)
@@ -778,6 +794,8 @@ func _move_me(dt: float) -> void:
 
 ## Puts the body where it belongs, once the vehicle has moved this frame.
 func _place_runner(dt: float) -> void:
+	if battle.foot and me == Me.FOOT and it == It.POCKET: # in a fight the body faces where you look
+		yaw = lerp_angle(yaw, cam_yaw, 1.0 - exp(-18.0 * dt))
 	if me == Me.DRIVE:
 		Seats.drive(runner, car, kind, me_t, dt)
 	elif me == Me.RIDE:

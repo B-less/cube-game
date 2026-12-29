@@ -1,12 +1,13 @@
 class_name BattleView
 extends Node3D
-## Presentation adapter. Claude can set preview=false and supply contacts as
+## Presentation adapter. Combat supplies contacts as
 ## {at: feet, health: current, max: full}. No ray hits or damage live here.
 var g: Node
 var fight := Fight.new()
 var powers := Powers.new()
 var screen := BattleHud.new()
-var preview := true
+var preview := false # true: GPT's pretend battle, without weapons or Shards
+var recoil := 1.0 # how hard the last shot kicked
 var contacts: Array[Dictionary] = []
 var first := true
 var foot := false
@@ -82,10 +83,9 @@ func _piece(p: Vector3, s: Vector3, col: String, angle := Vector3.ZERO) -> void:
 
 
 func _hands() -> void:
-	# Local rig stays inside the runner's collision radius. One grey box only.
+	# Local rig stays inside the runner's collision radius. Weapons.gd adds the weapon.
 	pieces.begin(Mesh.PRIMITIVE_TRIANGLES)
 	rig.scale = Vector3.ONE * .32
-	_piece(Vector3(.135, -.168, -.545), Vector3(.108, .113, .415), "939393", Vector3(0, .13, 0))
 	for side in [-1, 1]:
 		var p := Vector3(.245, -.275, -.338) if side == 1 else Vector3(-.119, -.327, -.46)
 		var rot := Vector3(.44, side * .62, -side * .2)
@@ -110,10 +110,13 @@ func _trace(a: Vector3, b: Vector3, _weapon: String, _by: String) -> void:
 	if not fight.on or not a.is_finite() or not b.is_finite() or a.distance_to(b) < .02: return
 	var beam := lines[next]
 	var axis := a.direction_to(b)
+	var mine := a.distance_to(eye) < 2
+	if mine: a += axis * minf(1.6, a.distance_to(b) * .5) # not a wall of light in front of the eye
 	beam.position = (a + b) * .5
 	beam.basis = Basis.looking_at(axis, Vector3.RIGHT if absf(axis.y) > .98 else Vector3.UP)
-	beam.scale = Vector3(.018, .018, a.distance_to(b))
-	var local := a.distance_to(eye) < 2
+	var thick := .011 if mine else .03
+	beam.scale = Vector3(thick, thick, maxf(.02, a.distance_to(b)))
+	var local := mine
 	beam.material_override.albedo_color = Color(1.4, 3, 3) if local else Color(1.7, .65, .09)
 	beam.show()
 	life[next] = .14
@@ -135,10 +138,9 @@ func _burst(_by: String) -> void:
 
 
 func _back() -> void:
-	if not preview: return
 	var starts := Breakfield.starts()
 	spawn_index = (spawn_index + 1) % starts.size()
-	g.pos = starts[spawn_index]
+	g.pos = starts[spawn_index] if preview else g.combat.safest()
 	g.cam_yaw = atan2(900 - g.pos.x, -g.pos.z)
 	g.cam_pitch = 0.0
 	g.cam_at = g.pos + Vector3.UP * 1.5
@@ -199,16 +201,16 @@ func frame(dt: float) -> void:
 			lines[i].visible = life[i] > 0
 	screen.tick(dt)
 	if not foot: return
-	trigger = (pressed or g.hud._has("fire")) and fight.standing() and not screen.choosing
+	trigger = (pressed or g.hud._has("fire") or key_fire()) and fight.standing() and not screen.choosing
 	pressed = false
-	sighted = g.hud._has("scope") and fight.standing() and not screen.choosing
+	sighted = (g.hud._has("scope") or (Input.is_key_pressed(KEY_SHIFT) and not g.chat.is_open)) and fight.standing() and not screen.choosing
 	spent = maxf(0, spent - dt)
 	if preview:
 		if trigger and spent <= 0: spent = .18
 		fight.charge = 1.0 - spent / .18
 	if g.it == g.It.POCKET: g._cube.hide()
 	g.runner.visible = not first and fight.standing()
-	rig.visible = first and fight.standing() and not screen.choosing
+	rig.visible = first and fight.standing() and not screen.choosing and not scoped()
 	var steady := .12 if reduced() else 1.0
 	var speed := minf(1.0, Vector2(g.vel.x, g.vel.z).length() / 8)
 	if g._on_ground():
@@ -218,6 +220,8 @@ func frame(dt: float) -> void:
 	dip = move_toward(dip, 0, dt * .48)
 	eye = g.pos + Vector3.UP * (1.62 + (.019 * sin(stride) * speed - dip) * steady)
 	var gain := .46 if sighted else 1.0
+	var far := 24 if fight.weapon == "needle" else 48
+	if sighted and fight.weapon == "needle": gain = .24
 	g.cam_yaw -= g.hud.look.x * .0045 * gain
 	g.cam_pitch = clampf(g.cam_pitch + g.hud.look.y * .0034 * gain, -1.3, 1.28)
 	g.hud.look = Vector2.ZERO
@@ -226,13 +230,22 @@ func frame(dt: float) -> void:
 	g.cam.position = eye if first else pull_back(eye, eye - direction * (2.4 if sighted else 4.2))
 	if g.cam.position.distance_to(eye) < .5: g.runner.visible = false
 	g.cam.look_at(g.cam.position + direction)
-	g.cam.fov = lerpf(g.cam.fov, 48 if sighted else 70, 1 - exp(-16 * dt))
-	var kick := spent / .18
+	g.cam.fov = lerpf(g.cam.fov, far if sighted else 70, 1 - exp(-16 * dt))
+	var kick := spent / .18 * recoil
 	rig.position = Vector3(-.039 if sighted else 0, .023 if sighted else 0, 0)
 	rig.position += Vector3(.004 * cos(stride) * speed, .006 * sin(stride) * speed - dip * .19, kick * .019) * steady
+	if sighted: rig.position.x = 0.0
 	rig.rotation.x = kick * .064 * steady
 	g.shake = 0.0
 	g.punch = 0.0
+
+
+func scoped() -> bool: # looking through the Needle
+	return first and sighted and fight.weapon == "needle"
+
+
+func key_fire() -> bool:
+	return Input.is_key_pressed(KEY_F) and not g.chat.is_open
 
 
 func pull_back(a: Vector3, b: Vector3) -> Vector3:

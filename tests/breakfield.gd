@@ -28,6 +28,7 @@ func go() -> void:
 	root.add_child(g)
 	g.set_process(false)
 	var v: BattleView = g.battle
+	v.preview = true # these check the screens, with a pretend battle
 	var f := v.fight
 	var h := v.screen
 	var m: WorldMap = g.world.map

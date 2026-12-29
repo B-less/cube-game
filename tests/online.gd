@@ -182,6 +182,7 @@ func _go() -> void:
 	await _signs()
 	await _chat()
 	await _bits()
+	await _battle()
 	# The passenger's position makes a round trip. Simulate a third of
 	# a second each way, on top of the renderer's interpolation delay.
 	for net: Net in [a.online.net, b.online.net]:
@@ -419,6 +420,91 @@ func _bits() -> void:
 	for g: Node in [a, b]:
 		g.bits.clear()
 		g.restart()
+
+
+## Two players on the Breakfield: the same Shards, and each other.
+func _battle() -> void:
+	var fa: Friend = b.online.friends[0] # as they see each other
+	var fb: Friend = a.online.friends[1]
+	b.portal.travel(true)
+	await _sleep(0.8)
+	_check("alone in the field, b thinks for the Shards", b.combat.shards.leading() and fb.field)
+	a.portal.travel(true)
+	_check("both are seen in the field with a weapon", await _until(func() -> bool: return fa.field and fb.field and fa.runner._weapon == "snap", 3.0))
+	_check("now a thinks for the Shards", a.combat.shards.leading() and not b.combat.shards.leading())
+	for s: Shards.Shard in a.combat.shards.all:
+		s.looked = 9999.0
+		s.foe = -2
+		s.wait = 9999.0
+	var spot: Vector3 = a.pos
+	_put(b, spot + Vector3(6.0, 0, 0))
+	a.battle.fight.safe = 0.0
+	b.battle.fight.safe = 0.0
+	await _sleep(1.0)
+	var sa: Shards.Shard = a.combat.shards.all[2]
+	var sb: Shards.Shard = b.combat.shards.all[2]
+	_check("both see the same Shards", await _until(func() -> bool: return sa.pos.distance_to(sb.pos) < 1.5, 3.0), "%.1f m apart" % sa.pos.distance_to(sb.pos))
+	b.combat.strike("shard", 2, 40.0, sb.pos, "snap")
+	_check("a hit by b counts", await _until(func() -> bool: return is_equal_approx(sa.health, 20.0), 2.0) and b.combat.fight.broken == 0)
+	b.combat.strike("shard", 2, 40.0, sb.pos, "snap")
+	_check("and b gets the point for breaking it", await _until(func() -> bool: return sa.health <= 0.0 and sb.health <= 0.0 and b.combat.fight.broken == 1, 2.0) and a.combat.fight.broken == 0)
+	_check("its bits are there for both", await _until(func() -> bool: return b.bits.all.size() >= 5 or b.parts.carried > 0, 2.0))
+	# a Shard shoots at b: a decides, b is hurt
+	var before: float = b.combat.fight.shield
+	a.combat.shards._zap(spot + Vector3(0, 3, 8), b.battle.eye, 1, 7.0)
+	_check("a Shard can hurt b", await _until(func() -> bool: return is_equal_approx(b.combat.fight.shield, before - 7.0), 2.0) and a.combat.fight.shield == Fight.SHIELD)
+	# each other, with the real aim
+	_put(a, spot)
+	_put(b, spot + Vector3(7.0, 0, 0))
+	await _sleep(1.2)
+	for g: Node in [a, b]:
+		g.combat.fight.shield = Fight.SHIELD
+	var to: Vector3 = fb.feet + Vector3.UP * 1.05 - a.battle.eye
+	a.cam_yaw = atan2(to.x, to.z)
+	a.cam_pitch = -atan2(to.y, Vector2(to.x, to.z).length())
+	a.combat.fight.weapon = "scatter"
+	await _sleep(1.0)
+	a.battle.pressed = true
+	_check("a hits b with a real shot", await _until(func() -> bool: return b.combat.fight.shield < Fight.SHIELD, 2.0), "%.0f shield left" % b.combat.fight.shield)
+	_check("a sees b's health fall", await _until(func() -> bool: return fb.health + b.combat.fight.shield < 150.0, 2.0))
+	# everybody shoots at once: the messages must stay far below what the server allows
+	var most := 0
+	for i in 40:
+		for k in 6:
+			a.combat.shards._zap(spot + Vector3(0, 9, 30), spot + Vector3(9, 9, 30), -5, 0.0)
+		a.combat.duel._pew = 0.0
+		a.combat.duel.shot(spot, spot + Vector3.UP, "snap")
+		a.online.net.post({"t": "hit", "w": "snap", "d": 0.0}, 1)
+		await _sleep(0.05)
+		most = maxi(most, a.online.net.sent)
+	_check("a busy fight stays below the server's limit", most <= 34 and a.online.net.is_in(), "%d messages a second" % most)
+	# false hits
+	b.combat.fight.shield = Fight.SHIELD
+	b.combat.fight.health = Fight.HEALTH
+	for m: Dictionary in [{"t": "hit", "w": "snap", "d": 500.0}, {"t": "hit", "w": "bomb", "d": 5.0}, {"t": "hit", "w": "snap", "d": -5.0}, {"t": "hit"}, {"t": "vit", "h": "x"}, {"t": "herd", "s": [1]}, {"t": "zap", "a": 1}, {"t": "nick", "i": 99, "d": 5}, {"t": "fell", "i": -4}, {"t": "pew"}, {"t": "down"}, {"t": "rule", "on": 5}]:
+		a.online.net.tell(m)
+	for i in 12:
+		a.online.net.tell({"t": "hit", "w": "needle", "d": 78.0})
+	await _sleep(0.7)
+	_check("impossible hits are held back", b.combat.fight.standing() == false or b.combat.fight.health + b.combat.fight.shield >= 0.0)
+	_check("b burst once at most", b.combat.fight.out <= Fight.AWAY)
+	_check("a gets the point", await _until(func() -> bool: return a.combat.fight.broken >= 1, 2.0) and fb.out)
+	_check("b is back", await _until(func() -> bool: return b.combat.fight.standing() and not fb.out, 8.0))
+	# as a team
+	b.combat.duel.set_rule(false)
+	_check("the rule is for the whole room", await _until(func() -> bool: return not a.combat.duel.on, 2.0))
+	b.combat.fight.safe = 0.0
+	a.online.net.tell({"t": "hit", "w": "snap", "d": 11.0})
+	await _sleep(0.6)
+	_check("friends cannot hurt each other then", b.combat.fight.shield == Fight.SHIELD and a.combat.duel.alive().is_empty())
+	# the thinking phone leaves
+	a.portal.travel(false)
+	_check("b carries on with the Shards", await _until(func() -> bool: return b.combat.shards.leading(), 3.0))
+	b.portal.travel(false)
+	_check("both are out of the field", await _until(func() -> bool: return not fa.field and not fb.field and fa.runner._weapon == "", 3.0))
+	for g: Node in [a, b]:
+		g.bits.clear()
+		g.parts.carried = 0
 
 
 func _core_group() -> void:

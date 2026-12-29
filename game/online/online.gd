@@ -10,6 +10,8 @@ extends Node
 ##   give {k, p, r, v, f, air}   the owner's yes. Without it nothing happens.
 ##   say {x}             a typed line, see game/ui/chat.gd
 ##   burst, want, got    bits in the street, see game/bits.gd
+##   herd, nick, fell, zap    Shards, see game/battle/shards.gd
+##   vit, pew, hit, down, rule    fighting, see game/battle/duel.gd
 ##   sign {i}           index into Hud.SIGNS
 ##   chorus             a throw towards the centre of the Core deck
 ##   link, sky          crossing seen by a partner, never an instruction to grant a part
@@ -260,11 +262,20 @@ func _told(id: int, m: Dictionary) -> void:
 		return
 	var f: Friend = friends[id]
 	match m.get("t"):
+		"lot": # many small ones in one message
+			if m.get("m") is Array and m.m.size() <= 60:
+				for one: Variant in m.m:
+					if one is Dictionary and one.get("t") != "lot":
+						_told(id, one)
 		"sign", "chorus", "link", "sky":
 			together.receive(id, m)
 		"say":
 			if chat != null:
 				chat.hear(id, m)
+		"herd", "nick", "fell", "zap":
+			g.combat.shards.hear(id, m)
+		"vit", "pew", "hit", "down", "rule":
+			g.combat.duel.hear(id, m)
 		"burst", "want", "got":
 			if g.bits.hear(id, m):
 				_broke(f, m)

@@ -25,7 +25,16 @@ func _ready() -> void:
 	_clips["found"] = _make(0.9, func(t: float, _n: float) -> float: return (sin(TAU * 523.0 * t) + sin(TAU * 659.0 * maxf(0.0, t - 0.1)) + sin(TAU * 784.0 * maxf(0.0, t - 0.2))) * 0.16 * exp(-t * 3.5))
 	_clips["bit"] = _make(0.32, func(t: float, _n: float) -> float: return (sin(TAU * 1046.0 * t) * 0.34 + sin(TAU * 2093.0 * t) * 0.16 + sin(TAU * 3150.0 * t) * 0.06) * exp(-t * 13.0))
 	_clips["crash"] = _make(1.0, func(t: float, n: float) -> float: return n * 0.9 * exp(-t * 6.0) + sin(TAU * (60.0 - 25.0 * t) * t) * 0.8 * exp(-t * 6.0) + sin(TAU * 1730.0 * t) * sin(TAU * 11.0 * t) * 0.12 * exp(-t * 4.0))
-	for i in 12:
+	_clips["shot_snap"] = _make(0.16, func(t: float, n: float) -> float: return sin(TAU * (900.0 - 3600.0 * t) * t) * 0.5 * exp(-t * 24.0) + n * 0.55 * exp(-t * 48.0))
+	_clips["shot_scatter"] = _make(0.5, func(t: float, n: float) -> float: return n * 1.0 * exp(-t * 13.0) + sin(TAU * (120.0 - 90.0 * t) * t) * 0.8 * exp(-t * 12.0))
+	_clips["shot_needle"] = _make(0.9, func(t: float, n: float) -> float: return sin(TAU * (1500.0 * exp(-t * 7.0) + 70.0) * t) * 0.55 * exp(-t * 5.5) + n * 0.6 * exp(-t * 20.0))
+	_clips["shot_shard"] = _make(0.2, func(t: float, n: float) -> float: return signf(sin(TAU * (520.0 - 1300.0 * t) * t)) * 0.22 * exp(-t * 17.0) + n * 0.25 * exp(-t * 40.0))
+	_clips["swing"] = _make(0.35, func(t: float, n: float) -> float: return n * 0.6 * sin(PI * t / 0.35) * sin(PI * t / 0.35))
+	_clips["slam"] = _make(0.6, func(t: float, n: float) -> float: return sin(TAU * (88.0 - 60.0 * t) * t) * 1.0 * exp(-t * 8.0) + n * 0.55 * exp(-t * 22.0))
+	_clips["shard"] = _make(0.6, func(t: float, n: float) -> float: return (sin(TAU * 1870.0 * t) * 0.22 + sin(TAU * 2630.0 * t) * 0.16 + sin(TAU * 3410.0 * t) * 0.1) * exp(-t * 9.0) + n * 0.6 * exp(-t * 11.0))
+	_clips["hurt"] = _make(0.18, func(t: float, n: float) -> float: return sin(TAU * (210.0 - 500.0 * t) * t) * 0.7 * exp(-t * 18.0) + n * 0.3 * exp(-t * 35.0))
+	_clips["portal"] = _make(1.1, func(t: float, n: float) -> float: return (sin(TAU * (180.0 + 520.0 * t) * t) * 0.3 + sin(TAU * (270.0 + 780.0 * t) * t) * 0.2 + n * 0.25) * sin(PI * t / 1.1))
+	for i in 16:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_pool.append(p)

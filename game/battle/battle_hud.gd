@@ -197,6 +197,11 @@ func _vitals() -> void:
 	_bar(p + Vector2(120, 34), 183, 18, f.health / Fight.HEALTH, c)
 	for i in range(1, 5):
 		draw_rect(Rect2(p + Vector2(120 + i * 36.6, 34), Vector2(2, 18)), GLASS)
+	if not view.foot and view.g.me == view.g.Me.DRIVE:
+		var full: float = Combat.HULL.get(view.g.kind, 100.0)
+		_card(p + Vector2(163, 88), 326, 32)
+		_txt(p + Vector2(62, 88), view.g.kind.to_upper(), 19, GOLD)
+		_bar(p + Vector2(120, 82), 183, 12, view.g.combat.hull / full, GOLD)
 	var k := 0
 	for id: String in f.active:
 		_txt(p + Vector2(141, -19 - k * 23), "%s    %.1f" % [id.to_upper(), f.active[id]], 19, GOLD, 4)
@@ -216,10 +221,11 @@ func _pin(p: Vector3, kind: String, c: Color, word := "", hp := -1.0) -> void:
 	var d := _local(p)
 	var center := Vector2(119, 112)
 	if d.length() > 74 and kind == "drop": return
-	if d.length() > 110 and kind == "enemy": return
+	if d.length() > 110 and kind in ["enemy", "hidden"]: return
 	var dot := center + (d * 1.06).limit_length(76)
-	if kind == "enemy":
+	if kind in ["enemy", "hidden"]:
 		_diamond(dot, 5, RED)
+		if kind == "hidden": return
 	elif kind == "exit":
 		_txt(dot, "X", 19, GOLD, 3)
 	else: draw_circle(dot, 4, c)
@@ -231,6 +237,7 @@ func _pin(p: Vector3, kind: String, c: Color, word := "", hp := -1.0) -> void:
 		_card(at, 65, 12)
 		_bar(at - Vector2(28, 2.5), 56, 5, hp, c)
 		_diamond(at + Vector2.UP * 15, 6, c)
+		if word != "": _txt(at + Vector2.UP * 34, word, 17, c, 4)
 	elif kind != "drop" or d.length() < 34:
 		_diamond(at, 9, GLASS)
 		_diamond(at, 6, c)
@@ -247,7 +254,7 @@ func _radar() -> void:
 		draw_line(p + unit * 75, p + unit * 88, LINE, 2)
 		if j == 2: _txt(p + unit * 93, "N", 14, WHITE, 3)
 	for c in view.contacts:
-		_pin(c.at + Vector3.UP * 2.4, "enemy", RED, "", c.health / maxf(.01, c.max))
+		_pin(c.at + Vector3.UP * 2.4, "enemy" if c.get("seen", true) else "hidden", RED, c.get("name", ""), c.health / maxf(.01, c.max))
 	for friend: Dictionary in view.g.hud.friends:
 		_pin(friend.at + Vector3.UP * 2.2, "friend", BLUE, "ALLY")
 	for drop in view.powers.drops:
@@ -263,7 +270,8 @@ func _radar() -> void:
 	draw_set_transform(top - Vector2(102, 0), Vector2.UP.angle_to(d))
 	draw_colored_polygon(PackedVector2Array([Vector2(0, -12), Vector2(10, 9), Vector2(0, 5), Vector2(-10, 9)]), GOLD)
 	draw_set_transform(Vector2.ZERO)
-	if view.preview: _txt(top + Vector2(0, 36), "DEMO", 17, WHITE, 4)
+	var under := "DEMO" if view.preview else "%d BROKEN" % view.fight.broken if view.fight.broken > 0 else ""
+	_txt(top + Vector2(0, 36), under, 17, WHITE, 4)
 
 
 func _pads() -> void:
@@ -338,6 +346,17 @@ func _effects() -> void:
 		draw_line(a, b, Color(WHITE, .45 if calm else .95), 2, true)
 
 
+func _scope(mid: Vector2) -> void:
+	var r := size.y * .43
+	draw_arc(mid, r + size.x, 0, TAU, 96, Color("05060d"), size.x * 2.0)
+	_ring(mid, r, Color("2b3244"), 9)
+	_ring(mid, r - 7, Color(BLUE, .55), 2)
+	for i in 4:
+		var a := Vector2.UP.rotated(i * PI * .5)
+		draw_line(mid + a * 26, mid + a * (r - 8), Color(BLUE, .4), 2)
+		for j in range(1, 5): draw_line(mid + a * j * 58 + a.orthogonal() * 7, mid + a * j * 58 - a.orthogonal() * 7, Color(BLUE, .4), 2)
+
+
 func _loadout() -> void:
 	var mid := size * .5
 	draw_rect(Rect2(Vector2.ZERO, size), Color("070b15a2"))
@@ -376,6 +395,7 @@ func _draw() -> void:
 		_txt(mid + Vector2(0, 23), str(ceili(f.out)), 92, GOLD)
 		_txt(mid + Vector2.DOWN * 163, "THE BREAKFIELD", 24)
 		return
+	if view.foot and view.scoped(): _scope(mid)
 	_vitals()
 	if view.foot:
 		_radar()

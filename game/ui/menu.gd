@@ -105,9 +105,14 @@ func pause(quality: int) -> void:
 			online.leave()
 			pause(_quality))
 	if online.net.state == Net.State.OFF:
-		_add("The Breakfield   /   Demo", func() -> void:
+		_add("The Breakfield", func() -> void:
 			resume()
 			field_pressed.emit()).name = "Breakfield"
+	if online.net.is_in():
+		var duel: Duel = online.g.combat.duel
+		_add("Friends can hurt each other: " + ("yes" if duel.on else "no"), func() -> void:
+			duel.set_rule(not duel.on)
+			pause(_quality)).name = "Duel"
 	_add("Settings", settings)
 	_add("Back to the start", func() -> void:
 		resume()

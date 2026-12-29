@@ -77,9 +77,54 @@ func is_in() -> bool:
 	return state == State.IN
 
 
+const BUNDLE := 0.15 # seconds
+const CALM := 30 # messages in one second, then positions wait. The server closes the line at 40.
+
+var sent := 0 # in this second
+var _second := 0.0
+var _parcels := {} # player, -1 for all -> messages waiting
+var _parcel_t := 0.0
+
+
+## For things that happen many times a second, such as shots. They travel together, a few
+## times a second, and arrive as if each had been sent with tell().
+func post(message: Dictionary, to := -1) -> void:
+	if state != State.IN:
+		return
+	if not _parcels.has(to):
+		_parcels[to] = []
+	_parcels[to].append(message)
+
+
+func _deliver(dt: float) -> void:
+	_second += dt
+	if _second >= 1.0:
+		_second = 0.0
+		sent = 0
+	_parcel_t += dt
+	if _parcel_t < BUNDLE:
+		return
+	_parcel_t = 0.0
+	for to: int in _parcels:
+		var lot := []
+		var size := 0
+		for m: Dictionary in _parcels[to]:
+			var more := JSON.stringify(m).length() + 1
+			if size + more > 1000: # the server takes 1200 letters at a time
+				tell({"t": "lot", "m": lot}, to)
+				lot = []
+				size = 0
+			lot.append(m)
+			size += more
+		if not lot.is_empty():
+			tell({"t": "lot", "m": lot}, to)
+	_parcels.clear()
+
+
 func send(bytes: PackedByteArray) -> void:
 	# when the line is slow, skip positions instead of queueing old ones
-	if state == State.IN and _line.get_ready_state() == WebSocketPeer.STATE_OPEN and _line.get_current_outbound_buffered_amount() < 2000:
+	if state == State.IN and _line.get_ready_state() == WebSocketPeer.STATE_OPEN and _line.get_current_outbound_buffered_amount() < 2000 and sent < CALM:
+		sent += 1
 		_line.send(bytes, WebSocketPeer.WRITE_MODE_BINARY)
 
 
@@ -87,6 +132,7 @@ func tell(message: Dictionary, to := -1) -> void:
 	if state == State.IN and _line.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		if to >= 0:
 			message.to = to
+		sent += 1
 		_line.send_text(JSON.stringify(message))
 
 
@@ -106,6 +152,7 @@ func _call_up(how: String) -> void:
 
 
 func _process(dt: float) -> void:
+	_deliver(dt)
 	if state == State.OFF:
 		return
 	_t += dt

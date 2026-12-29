@@ -40,7 +40,8 @@ def srgb(c):
     return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
 
 
-def save(name, pieces):
+def save(name, pieces, folder="characters", skin=True):
+    """skin=False: a thing that does not bend, such as a weapon. Its pieces have no bones."""
     P, N, C, U, V, W = [], [], [], [], [], []
     for bones, p, n, colour, glow, rough, metal, lit, sway in pieces:
         k = len(p)
@@ -48,7 +49,7 @@ def save(name, pieces):
         C.append(np.tile([*srgb(colour), 0. if lit else 1.], (k, 1)))
         U.append(np.tile([glow / 4, rough], (k, 1)))
         V.append(np.column_stack([np.full(k, metal), np.broadcast_to(sway, k)]))
-        W.append(weights(bones, p))
+        W.append(weights(bones, p) if skin else np.eye(1, len(BONES)).repeat(k, 0))
     P, N, C, U, V, W = (np.concatenate(x) for x in (P, N, C, U, V, W))
     N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
     J = np.argsort(-W, axis=1)[:, :4]
@@ -90,17 +91,22 @@ def save(name, pieces):
         m = np.linalg.inv(rest(up)) @ rest(b) if up in BONES else rest(b)
         kids = [BONES.index(c) for c in BONES if RIG[c]["parent"] == b]
         nodes.append({"name": b, "matrix": np.round(m.T, 7).reshape(-1).tolist(), **({"children": kids} if kids else {})})
-    n = len(BONES)
-    nodes += [{"name": "Body", "mesh": 0, "skin": 0}, {"name": name, "children": [BONES.index("pelvis"), n]}]
+    if not skin:
+        nodes = []
+        for k in ("JOINTS_0", "WEIGHTS_0"):
+            del at[k]
+    n = len(BONES) if skin else 0
+    nodes += [{"name": "Body", "mesh": 0, **({"skin": 0} if skin else {})}, {"name": name, "children": [BONES.index("pelvis"), n] if skin else [0]}]
     g = {"asset": {"version": "2.0", "generator": "tools/pack_character.py"}, "scene": 0, "scenes": [{"nodes": [n + 1]}], "nodes": nodes,
          "meshes": [{"name": name, "primitives": [{"attributes": at, "indices": ids, "material": 0}]}],
          "materials": [{"name": "body", "pbrMetallicRoughness": {"metallicFactor": 0}}],
-         "skins": [{"joints": list(range(n)), "inverseBindMatrices": binds, "skeleton": 0}],
+         **({"skins": [{"joints": list(range(n)), "inverseBindMatrices": binds, "skeleton": 0}]} if skin else {}),
          "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}
     j = json.dumps(g).encode()
     j += b" " * (-len(j) % 4)
     blob += b"\0" * (-len(blob) % 4)
-    out = os.path.join(HERE, "..", "assets", "characters", name + ".glb")
+    out = os.path.join(HERE, "..", "assets", folder, name + ".glb")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "wb") as h:
         h.write(struct.pack("<4sII", b"glTF", 2, 28 + len(j) + len(blob)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(blob), b"BIN\0") + blob)
     print("SAVED", name, len(index) // 3, "triangles", len(first), "corners", os.path.getsize(out) // 1024, "KB")
