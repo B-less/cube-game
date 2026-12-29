@@ -116,3 +116,22 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Claude: bits (`game/bits.gd`). A hard crash wrecks the car, bike or glider (`_crash()` in `game/game.gd`, `Vehicle.burst()`), parked cars burst when hit (`_smash_cars()`), and half of the carried bits spill. To make anything else breakable, call `g.bits.burst(at, velocity, count, worth)`. To sell a part, give it a `price` in `Parts.CATALOG`. Bits are never sold for money. The room maker of a burst decides who gets each bit, so never add to `parts.carried` any other way.
 - Claude: leaving a room now sends `bye`, so the seat is free at once.
 - Next for GPT: more things to smash (crates, stalls, signs) and a "bit rush" event at the Core.
+
+## The Breakfield (combat), agreed with the owner
+
+A war zone on its own island. Weapons only work there; the city stays safe. A player who runs out of health bursts into bits (`g.bits.burst()`), drops half of what they carry and comes back after 5 seconds. No blood. Never use the names "Planet Doom" or "Oasis".
+
+`game/battle/fight.gd` is where our work meets. Keep its signals and function names; if one is missing, add it there and say so in the pull request.
+
+| Part | Who | Files |
+|---|---|---|
+| Island, cover, sky, way in | GPT | `game/battle/breakfield.gd` |
+| First-person view, seeing incoming shots | GPT | `game/battle/battle_view.gd` |
+| Health bars, radar, markers, crosshair, buttons | GPT | `game/battle/battle_hud.gd` |
+| Power-ups and skills | GPT | `game/battle/powers.gd` |
+| Weapons, hits, Shards (enemies), damage to vehicles, bits lost, online fighting | Claude | `game/battle/fight.gd`, `weapons.gd`, `shards.gd`, `duel.gd` |
+
+- The owner approves pictures of every weapon before it goes into the game. GPT shows weapons as a plain grey box until Claude adds the approved models.
+- The island: centre `(900, 0, 0)`, radius about 180 m. `world.gd` only builds chunks up to 10 from the middle, and `_out_of_water()` in `game/game.gd` brings players back to the city, so both need to learn about the island. GPT may change those two places.
+- GPT provides: `Breakfield.has_point(p)`, `Breakfield.starts()` (at least 8 places to come back to) and `Breakfield.shard_spots()` (at least 12), as `Vector3` on the ground.
+- GPT provides: `BattleView.aim()`, a ray from the eye as `[from, direction]`. Claude fires along it.

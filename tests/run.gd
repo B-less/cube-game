@@ -25,8 +25,43 @@ func _car(at: Vector3, yaw: float) -> CarPhysics:
 	return c
 
 
+## The rules of a fight, without weapons or screens.
+func _fight() -> void:
+	var f := Fight.new()
+	var heard := {"hurt": 0, "burst": 0, "back": 0, "close": 0}
+	f.hurt.connect(func(_a: float, _f: Vector3, _s: bool) -> void: heard.hurt += 1)
+	f.burst.connect(func(_by: String) -> void: heard.burst += 1)
+	f.back.connect(func() -> void: heard.back += 1)
+	f.close_call.connect(func(_a: Vector3, _b: Vector3, _g: float) -> void: heard.close += 1)
+	_check("nobody is hurt in the city", f.damage(50.0, Vector3.ZERO) == 0.0 and heard.hurt == 0)
+	f.enter()
+	f.damage(70.0, Vector3.ONE)
+	_check("the shield goes first", f.shield == 0.0 and f.health == 80.0)
+	f.damage(NAN, Vector3.ONE)
+	f.damage(-20.0, Vector3.ONE)
+	_check("wrong damage does nothing", f.health == 80.0)
+	for i in 480:
+		f.frame(DT)
+	_check("the shield returns, health does not", f.shield == Fight.SHIELD and f.health == 80.0)
+	f.take("patch")
+	_check("a patch heals, never too much", f.health == Fight.HEALTH)
+	_check("a skill has to rest", f.use("surge") and not f.use("surge") and f.boost("speed") > 1.5)
+	for i in 240:
+		f.frame(DT)
+	_check("and wears off", f.boost("speed") == 1.0 and f.waiting.has("surge"))
+	f.incoming(Vector3(0, 2, 30), Vector3(1, 2, -30), "snap", "shard", Vector3(0, 2, 0))
+	f.incoming(Vector3(0, 2, 30), Vector3(40, 2, 30), "snap", "shard", Vector3(0, 2, 0))
+	_check("only a near shot is a close call", heard.close == 1)
+	f.damage(500.0, Vector3.ONE, "shard")
+	_check("then the player bursts, once", heard.burst == 1 and not f.standing() and f.damage(5.0, Vector3.ONE) == 0.0)
+	for i in 310:
+		f.frame(DT)
+	_check("and comes back whole, safe for a moment", heard.back == 1 and f.health == Fight.HEALTH and f.damage(5.0, Vector3.ONE) == 0.0)
+
+
 func _run() -> void:
 	map.build(1)
+	_fight()
 	var closest := INF
 	for w in map.walls_near(map.spawn):
 		closest = minf(closest, map.spawn.distance_to(map.spawn.clamp(w.position, w.end)))
