@@ -79,8 +79,11 @@ func throw_from(from: Vector3, yaw: float, power: float, runner: Vector3) -> voi
 
 
 func step(dt: float, input: Dictionary) -> void:
-	for i in 2:
-		_half(dt * 0.5, input)
+	# A slow phone takes more of the same small steps, never bigger ones. With big
+	# steps a car thrown off the Core moved so far at once that it missed the road.
+	var n := maxi(2, ceili(dt * 120.0 - 0.01))
+	for i in n:
+		_half(dt / n, input)
 
 
 func _half(dt: float, input: Dictionary) -> void:
@@ -144,10 +147,21 @@ func _half(dt: float, input: Dictionary) -> void:
 	spin = spin.limit_length(12.0)
 	_hull(dt)
 	_walls()
+	var was := pos.y
 	pos += vel * dt
+	_stay_above(was)
 	var turn := spin.length()
 	if turn > 0.00001:
 		rot = (Basis(spin / turn, turn * dt) * rot).orthonormalized()
+
+
+## Whatever happens, the middle of the car never goes through a floor it was above.
+func _stay_above(was: float) -> void:
+	var top := maxf(was, pos.y)
+	var ground: float = world.floor_at(pos.x, pos.z, top) if world.has_method("floor_at") else world.height(pos.x, pos.z)
+	if pos.y < ground + 0.15:
+		pos.y = ground + 0.15
+		vel.y = maxf(vel.y, 0.0)
 
 
 ## Ground, ramp or roof, whichever the wheel can really be standing on.

@@ -52,6 +52,26 @@ func _run() -> void:
 				break
 	_check("ramps lead onto roofs", up >= map.ramps.size() - 1, "%d of %d (the long jump ramp ends in the air)" % [up, map.ramps.size()])
 
+	for bike: bool in [false, true]: # thrown off the Core, also on a slow phone
+		var sunk := 0
+		var thrown := 0
+		for fps: int in [60, 40, 30, 20]:
+			for k in 24:
+				var yaw := TAU * k / 24.0
+				var out := Vector3(sin(yaw), 0, cos(yaw))
+				var b := CarPhysics.new()
+				b.setup(map)
+				if bike:
+					b.make_bike()
+				b.throw_from(out * 18.0 + Vector3.UP * 43.3, yaw, 0.2 + 0.23 * (k % 4), out * 7.0)
+				var deepest := INF
+				for i in fps * 9:
+					b.step(1.0 / fps, {"brake": 0.3})
+					deepest = minf(deepest, b.pos.y - map.terrain(b.pos.x, b.pos.z))
+				thrown += 1
+				sunk += int(deepest < 0.1 or not b.pos.is_finite() or b.vel.length() > 3.0)
+		_check(("bike" if bike else "car") + " thrown off the Core lands on the ground", sunk == 0, "%d of %d sank" % [sunk, thrown])
+
 	var c := _car(Vector3(-69, map.ramps[0].b.y, -57), PI / 2.0)
 	for i in 60:
 		c.step(DT, {})
