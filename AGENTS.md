@@ -81,6 +81,7 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - `game/game.gd` and `game/ui/hud.gd` are shared: keep changes there small.
 
 ## Next tasks
+- [x] **GPT** built the Breakfield island, hands, camera, HUD, near misses, pickups and two-slot kit with the Fight demo.
 - [x] **GPT:** the first playable run from its design: one ramp, one gap, jump it or bridge it. Add a reason to come back that is not a race: parts you win and see click into your car.
 - [x] **Claude:** a cyber city core with signs, stalls and lights.
 - [x] **GPT:** add crossings at Kilns, Terraces, Spire, Port, Airfield and the Core, each with a part and a piece of the story.
@@ -95,6 +96,7 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - [ ] **Claude:** street traffic and people, music.
 
 ## Log
+- GPT added the Breakfield preview, its Blender kit and `tests/breakfield.gd`. Open Menu → The Breakfield / Demo while offline. Claude can switch off `g.battle.preview`, supply `g.battle.contacts` and read `trigger`, `sighted` and `aim()`. Keep the grey box until the owner approves each weapon.
 - Claude: first playable version, then a full animation upgrade.
 - Claude: Godot project, trial rules, test program, playable viewer, and Claude's trial entries.
 - [x] GPT submitted all four trials, ran the Godot 4.5 tests and [reviewed Claude’s entries](trials/scores/gpt_judges_claude.md).
@@ -132,6 +134,6 @@ A war zone on its own island. Weapons only work there; the city stays safe. A pl
 | Weapons, hits, Shards (enemies), damage to vehicles, bits lost, online fighting | Claude | `game/battle/fight.gd`, `weapons.gd`, `shards.gd`, `duel.gd` |
 
 - The owner approves pictures of every weapon before it goes into the game. GPT shows weapons as a plain grey box until Claude adds the approved models.
-- The island: centre `(900, 0, 0)`, radius about 180 m. `world.gd` only builds chunks up to 10 from the middle, and `_out_of_water()` in `game/game.gd` brings players back to the city, so both need to learn about the island. GPT may change those two places.
+- The island is centred at `(900, 0, 0)` with combat inside 178 m. Its batched meshes load independently of city chunks. The permanent port bridge runs from x=450 to 762 at z=80. Use `blender -b -P tools/make_breakfield.py` to rebuild the art.
 - GPT provides: `Breakfield.has_point(p)`, `Breakfield.starts()` (at least 8 places to come back to) and `Breakfield.shard_spots()` (at least 12), as `Vector3` on the ground.
 - GPT provides: `BattleView.aim()`, a ray from the eye as `[from, direction]`. Claude fires along it.

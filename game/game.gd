@@ -7,6 +7,7 @@ enum It { POCKET, WIND, AIR, READY, ROOF, DRIVE, FOLD }
 const GRAVITY := 17.0
 const RUN := 8.2
 
+var battle := BattleView.new()
 var parts := Parts.new()
 var shop := Shop.new()
 var chat := Chat.new()
@@ -136,6 +137,14 @@ func _ready() -> void:
 	add_child(online)
 	online.setup(self)
 	_make_online()
+	add_child(battle)
+	battle.setup(self)
+	menu.field_pressed.connect(func() -> void:
+		restart()
+		pos = Breakfield.starts()[0]
+		yaw = PI/2
+		cam_yaw = yaw
+		cam_at = pos + Vector3.UP*1.6)
 	restart()
 	if get_tree().current_scene == self:
 		_show_title()
@@ -318,6 +327,7 @@ func _notification(what: int) -> void:
 
 
 func restart() -> void:
+	battle.leave()
 	online.ride = -1
 	gift = ""
 	wrecked = false
@@ -572,7 +582,8 @@ func _process(real: float) -> void:
 	if shop.visible:
 		_show_room(real)
 		return
-	_keys(real)
+	if battle.fight.out <= 0 and not battle.screen.choosing:
+		_keys(real)
 	var want := 1.0
 	crash_t = maxf(0.0, crash_t - real)
 	if crash_t > 0.0:
@@ -587,7 +598,10 @@ func _process(real: float) -> void:
 	me_t += dt
 	it_t += dt
 	world.core.update(self, dt)
-	_move_me(dt)
+	if battle.fight.out <= 0:
+		_move_me(dt)
+	if me == Me.FOOT and (pos.x > 610 or (pos.x > 450 and absf(pos.z - 80) < 15)) and pos.y < WorldMap.SEA - 1.5:
+		_out_of_water()
 	_smash_cars(dt)
 	_move_it(dt)
 	_place_runner(dt)
@@ -595,7 +609,9 @@ func _process(real: float) -> void:
 	_bits_step(dt, real)
 	_draw_cube(dt)
 	_draw_aim()
-	_camera(real)
+	battle.frame(real)
+	if not battle.foot:
+		_camera(real)
 	_places()
 	world.focus = body.pos if me == Me.DRIVE else pos
 	docks.update(self, real)
@@ -633,6 +649,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if chat.is_open:
 		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
 			chat.close()
+		return
+	if battle.fight.out > 0 or battle.screen.choosing:
 		return
 	if not (e is InputEventKey) or e.echo or (title and not shop.visible) or menu.visible:
 		return
@@ -704,7 +722,8 @@ func _move_me(dt: float) -> void:
 		var air := pos.y > ground + 0.05
 		var flat := Vector3(vel.x, 0, vel.z)
 		if push.length() > 0.08:
-			flat = flat.lerp(push.limit_length(1.0) * RUN, 1.0 - exp(-(1.8 if air else 9.0) * dt))
+			var pace := RUN * battle.fight.boost("speed") if battle.foot else RUN
+			flat = flat.lerp(push.limit_length(1.0) * pace, 1.0 - exp(-(1.8 if air else 9.0) * dt))
 			if not hud.aiming:
 				yaw = lerp_angle(yaw, atan2(push.x, push.z), 1.0 - exp(-11.0 * dt))
 		else:
@@ -861,6 +880,11 @@ func _out_of_water() -> void:
 		pos = body.pos
 	it = It.POCKET
 	car.show_at(0.0)
+	if pos.x > 610:
+		pos = Breakfield.starts()[0]
+		vel = Vector3.ZERO
+		cam_at = pos + Vector3.UP*1.6
+		return
 	var home := Vector2(pos.x, pos.z).limit_length(420.0)
 	pos = Vector3(home.x, world.map.floor_at(home.x, home.y, 90.0) + 0.5, home.y)
 	vel = Vector3.ZERO
@@ -1223,7 +1247,12 @@ func _camera(dt: float) -> void:
 	var right := Vector3(-f.z, 0, f.x)
 	var p := cam_at - f * cam_far * cos(cam_pitch) + right * cam_side
 	p.y = cam_at.y + cam_far * sin(cam_pitch) - cam_low
-	p = _bump_camera(p)
+	if battle.fight.on:
+		p = battle.pull_back(cam_at, p)
+		if battle.reduced():
+			shake = 0.0
+	else:
+		p = _bump_camera(p)
 	p.y = maxf(p.y, world.map.floor_at(p.x, p.z, p.y + 0.4) + 0.4)
 	cam.position = p
 	cam.look_at(cam_at + f * 3.0 + Vector3.UP * 0.1)
@@ -1258,6 +1287,10 @@ func _places() -> void:
 		name_ = "Airfield"
 	elif world.map.terrain(here.x, here.z) > 9.0:
 		name_ = "Forest hills"
+	if Breakfield.has_point(here):
+		name_ = "The Breakfield"
+	elif here.x >= 390 and absf(here.z - 80) <= 12:
+		name_ = "Breakfield bridge"
 	hud.place = name_
 	for m in world.map.landmarks:
 		if not hud.found.has(m.name) and Vector2(m.pos.x - here.x, m.pos.z - here.z).length() < 14.0:

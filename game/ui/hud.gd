@@ -29,6 +29,7 @@ const LIME := Color(0.80, 1.0, 0.28)
 const COLORS := {"car": Color(0.80, 1.0, 0.28), "bike": Color(1.0, 0.50, 0.34), "glider": Color(0.40, 0.92, 1.0), "robot": Color(1.0, 0.80, 0.25), "bridge": Color(0.92, 0.94, 0.98)}
 const RED := Color(1.0, 0.38, 0.28)
 
+var battle: BattleHud
 var stick := Vector2.ZERO
 var look := Vector2.ZERO # camera drag since last read
 var aiming := false
@@ -165,6 +166,8 @@ func _press(id: int, p: Vector2) -> void:
 
 ## Decides what a new finger is for, and does what its button says.
 func _job(p: Vector2) -> String:
+	if battle and battle.view.foot:
+		return battle.job(p)
 	if signs_visible:
 		for i in SIGNS.size():
 			if _sign(i).has_point(p):
@@ -212,6 +215,13 @@ func _job(p: Vector2) -> String:
 
 func _drag(f: Dictionary, p: Vector2) -> void:
 	var moved: Vector2 = p - f.at
+	if battle and battle.view.foot:
+		if battle.choosing or not battle.view.fight.standing():
+			return
+		if f.job in ["fire", "scope", "look"]:
+			look += moved / _unit * turn_speed
+			f.at = p
+			return
 	if f.job == "map": # keep the left side usable as a stick
 		if p.distance_to(f.from) < 8 * _unit:
 			return
@@ -271,6 +281,8 @@ func _button(r: Rect2, s: String, on := false, px := 21.0) -> void:
 
 
 func _draw() -> void:
+	if battle and battle.view.foot:
+		return
 	var u := _unit
 	_button(_small(0), "Menu")
 	if offer != "":

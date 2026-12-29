@@ -3,6 +3,7 @@ extends Control
 ## The start screen, the pause screen and the settings.
 
 signal play_pressed # from the start screen
+signal field_pressed
 signal resumed
 signal restart_pressed
 signal title_pressed
@@ -103,6 +104,10 @@ func pause(quality: int) -> void:
 		_add("Leave the room", func() -> void:
 			online.leave()
 			pause(_quality))
+	if online.net.state == Net.State.OFF:
+		_add("The Breakfield   /   Demo", func() -> void:
+			resume()
+			field_pressed.emit()).name = "Breakfield"
 	_add("Settings", settings)
 	_add("Back to the start", func() -> void:
 		resume()

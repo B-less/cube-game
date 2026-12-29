@@ -12,6 +12,7 @@ var _wind := AudioStreamPlayer.new()
 
 
 func _ready() -> void:
+	_clips["flyby"] = _make(0.22, func(t: float, n: float) -> float: return (n * 0.68 + 0.13 * sin(TAU * (1400.0 - 2300.0*t)*t)) * sin(PI*t/0.22))
 	_clips["throw"] = _make(0.34, func(t: float, n: float) -> float: return n * 0.5 * sin(PI * t / 0.34) + sin(TAU * (260.0 + 900.0 * t) * t) * 0.18 * exp(-t * 6.0))
 	_clips["burst"] = _make(0.7, func(t: float, n: float) -> float: return sin(TAU * (92.0 - 40.0 * t) * t) * 0.8 * exp(-t * 5.0) + n * 0.4 * exp(-t * 11.0))
 	_clips["click"] = _make(0.09, func(t: float, n: float) -> float: return (sin(TAU * 1250.0 * t) * 0.35 + sin(TAU * 2890.0 * t) * 0.25 + n * 0.5) * exp(-t * 62.0))
