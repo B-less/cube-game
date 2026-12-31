@@ -79,9 +79,9 @@ func _trace(a: Vector3, b: Vector3, _weapon: String, _by: String) -> void:
 	var thick := .011 if mine else .03
 	beam.scale = Vector3(thick, thick, maxf(.02, a.distance_to(b)))
 	var local := mine
-	beam.material_override.albedo_color = Color(1.4, 3, 3) if local else Color(1.7, .65, .09)
+	beam.material_override.albedo_color = Color(2.0, 1.35, .7) if local else Color(1.7, .65, .09)
 	beam.show()
-	life[next] = .14
+	life[next] = .06 if local else .14
 	next = (next + 1) % lines.size()
 	if local: spent = .14
 

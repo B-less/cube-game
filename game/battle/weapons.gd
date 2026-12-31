@@ -6,13 +6,14 @@ extends Node3D
 
 ## damage: of one pellet. rate: shots a second. spread: in degrees. full: metres with full
 ## damage, falling to `least` of it at `far`. hold, turn: where it sits in the player's view.
+## sights: how high above the hand the player looks along it.
 const SPECS := {
 	"snap": {"damage": 11.0, "rate": 7.5, "pellets": 1, "spread": 1.1, "sighted": 0.25, "full": 45.0, "far": 120.0, "least": 0.55, "kick": 0.6,
-		"hold": Vector3(0.190, -0.185, -0.41), "turn": Vector3(0.02, 0.07, 0.0), "muzzle": Vector3(0, 0.074, 0.35)},
+		"hold": Vector3(0.190, -0.185, -0.41), "turn": Vector3(0.02, 0.07, 0.0), "muzzle": Vector3(0, 0.074, 0.355), "sights": 0.131},
 	"scatter": {"damage": 9.0, "rate": 1.25, "pellets": 9, "spread": 4.6, "sighted": 3.2, "full": 9.0, "far": 34.0, "least": 0.12, "kick": 1.7,
-		"hold": Vector3(0.190, -0.185, -0.44), "turn": Vector3(0.02, 0.07, 0.0), "muzzle": Vector3(0, 0.066, 0.41)},
+		"hold": Vector3(0.190, -0.185, -0.44), "turn": Vector3(0.02, 0.07, 0.0), "muzzle": Vector3(0, 0.082, 0.415), "sights": 0.112},
 	"needle": {"damage": 78.0, "rate": 0.72, "pellets": 1, "spread": 1.7, "sighted": 0.0, "full": 400.0, "far": 400.0, "least": 1.0, "kick": 2.0,
-		"hold": Vector3(0.190, -0.185, -0.42), "turn": Vector3(0.02, 0.06, 0.0), "muzzle": Vector3(0, 0.072, 0.85)},
+		"hold": Vector3(0.190, -0.185, -0.42), "turn": Vector3(0.02, 0.06, 0.0), "muzzle": Vector3(0, 0.072, 0.860), "sights": 0.130},
 	"breaker": {"damage": 62.0, "rate": 1.15, "pellets": 0, "spread": 0.0, "sighted": 0.0, "full": 3.6, "far": 3.6, "least": 1.0, "kick": 0.0,
 		"hold": Vector3(0.290, -0.350, -0.52), "turn": Vector3(1.02, 0.32, 0.16), "muzzle": Vector3(0, 0, 0.5)},
 }
@@ -49,14 +50,21 @@ var _swing := -1.0 # seconds since the hammer started
 var _flash_t := 0.0
 
 
-static func model(id: String) -> MeshInstance3D:
+static func skin() -> ShaderMaterial:
 	if _skin == null:
 		_skin = ShaderMaterial.new()
-		_skin.shader = Runner.SKIN
+		_skin.shader = preload("gun.gdshader")
+		_skin.set_shader_parameter("surfaces", load("res://assets/real/surfaces.webp"))
+		_skin.set_shader_parameter("relief", load("res://assets/real/relief.webp"))
+	return _skin
+
+
+## near: every screw, for the one who holds it. Otherwise a lighter copy, for all the others.
+static func model(id: String, near := false) -> MeshInstance3D:
 	var scene: Node = (MODELS[id] as PackedScene).instantiate()
 	var m := MeshInstance3D.new()
-	m.mesh = (scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
-	m.material_override = _skin
+	m.mesh = (scene.find_child("near" if near else "far", true, false) as MeshInstance3D).mesh
+	m.material_override = skin()
 	scene.free()
 	return m
 
@@ -66,8 +74,9 @@ func setup(p_combat: Combat) -> void:
 	g = combat.g
 	view = g.battle
 	fight = view.fight
+	skin().set_shader_parameter("noise", g.look._fine)
 	for id: String in SPECS:
-		var m := model(id)
+		var m := model(id, true)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.visible = false
 		view.rig.add_child(m)
@@ -89,10 +98,14 @@ func setup(p_combat: Combat) -> void:
 	var glow := StandardMaterial3D.new()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.albedo_color = Color(1.0, 0.95, 0.7)
+	_core.mesh = BoxMesh.new()
+	(_core.mesh as BoxMesh).size = Vector3.ONE * 0.11
+	_core.material_override = glow
+	_flash.mesh = QuadMesh.new()
+	var powder := ShaderMaterial.new()
+	powder.shader = preload("flash.gdshader")
+	_flash.material_override = powder
 	for m: MeshInstance3D in [_flash, _core]:
-		m.mesh = BoxMesh.new()
-		(m.mesh as BoxMesh).size = Vector3.ONE * 0.11
-		m.material_override = glow if m == _flash else glow.duplicate()
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.visible = false
 		view.rig.add_child(m)
@@ -167,6 +180,7 @@ func _fire(id: String, spec: Dictionary) -> void:
 	view.spent = 0.14
 	view.recoil = spec.kick
 	_flash_t = 0.045
+	(_flash.material_override as ShaderMaterial).set_shader_parameter("roll", randf() * TAU)
 	g.runner.play("fire")
 	g.sounds.play("shot_" + id, -6.0, randf_range(0.96, 1.05))
 	if id != "snap":
@@ -213,7 +227,7 @@ func _draw_mine(id: String, spec: Dictionary, dt: float) -> void:
 	var turn: Vector3 = spec.turn
 	var at: Vector3 = spec.hold
 	if view.sighted and id != "breaker": # bring it to the middle
-		at = Vector3(0.0, -0.285 if id == "snap" else -0.24, at.z + 0.02) # the sight ends just under the cross
+		at = Vector3(0.0, -spec.sights - 0.072, at.z + 0.02) # the eye looks through the sight. BattleView lifts the rig by 0.072
 		turn = Vector3.ZERO
 	if _swing >= 0.0:
 		var k := smoothstep(0.0, SWING, _swing) if _swing < SWING else 1.0 - smoothstep(SWING + 0.08, 0.55, _swing)
@@ -232,4 +246,4 @@ func _draw_mine(id: String, spec: Dictionary, dt: float) -> void:
 	_core.rotation = Vector3(_open * 5.0, _open * 7.0, 0)
 	_core.scale = Vector3.ONE * (1.1 - _open)
 	_flash.visible = _flash_t > 0.0
-	_flash.transform = m.transform * Transform3D(Basis.from_euler(Vector3(randf(), randf(), randf())).scaled(Vector3.ONE * (0.55 + randf() * 0.5) * (1.5 if id == "scatter" else 1.0)), spec.muzzle)
+	_flash.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * (0.30 + randf() * 0.10) * (1.6 if id != "snap" else 1.0)), m.transform * (spec.muzzle + Vector3(0, 0, 0.03)))
