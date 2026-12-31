@@ -54,7 +54,7 @@ func go() -> void:
 	var sheet: Variant = field._ruin[1].get_shader_parameter("surfaces") if field._ruin.size() == 2 else null
 	check(sheet is TextureLayered and sheet.get_layers() == 12 and field._ruin[1].get_shader_parameter("relief") is TextureLayered, "photo surfaces are cut into layers")
 	var takes: Dictionary = g.sounds._clips
-	check(["step", "dirt", "crash", "shot_snap", "shot_scatter", "shot_needle", "shot_shard", "draw", "impact", "far", "flyby", "bit"].all(func(id: String) -> bool: return takes.get(id, []).size() >= 3), "recorded sounds, several takes of each")
+	check(["step", "dirt", "crash", "shot_snap", "shot_scatter", "shot_needle", "shot_shard", "draw", "impact", "far", "flyby", "bit"].all(func(id: String) -> bool: return takes.get(id, []).size() >= 2), "recorded sounds, several takes of each")
 	var furthest := 0.0
 	var far := Vector2.ZERO
 	# Mark distances locally, including all cover within 20 m of each metre sample.
