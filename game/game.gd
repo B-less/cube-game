@@ -637,6 +637,7 @@ func _process(real: float) -> void:
 	hud.pilot = kind if me == Me.DRIVE else "ride" if me == Me.RIDE else ""
 	hud.speed = online.friends[online.ride].vel.length() if me == Me.RIDE else body.vel.length()
 	sounds.motor(me == Me.DRIVE and kind != "robot", body.vel.length(), maxf(0.0, hud.stick.y), real, {"bike": 1.45, "glider": 0.62}.get(kind, 1.0))
+	sounds.field(battle.fight.on, world.field.fire_near(cam.position) if battle.fight.on else 999.0, real)
 
 
 func _keys(dt: float) -> void: # for playing on a computer

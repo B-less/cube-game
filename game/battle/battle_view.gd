@@ -16,8 +16,7 @@ var pressed := false
 var sighted := false
 var eye := Vector3.ZERO
 var direction := Vector3.RIGHT
-var rig := MeshInstance3D.new()
-var pieces := SurfaceTool.new()
+var rig := Node3D.new() # the player's own weapon and arms, see weapons.gd
 var spent := 0.0
 var stride := 0.0
 var dip := 0.0
@@ -38,7 +37,7 @@ func setup(game: Node) -> void:
 	g.hud.add_child(screen)
 	g.cam.add_child(rig)
 	rig.hide()
-	_hands()
+	rig.scale = Vector3.ONE * .32 # small and near, so it never sticks into a wall
 	for i in 10:
 		var beam := MeshInstance3D.new()
 		beam.mesh = BoxMesh.new()
@@ -67,43 +66,6 @@ func aim() -> Array[Vector3]:
 
 func reduced() -> bool:
 	return g.parts.settings.calm > .5
-
-
-func _piece(p: Vector3, s: Vector3, col: String, angle := Vector3.ZERO) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = s
-	var basis := Basis.from_euler(angle)
-	var arrays := mesh.get_mesh_arrays()
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	for i: int in arrays[Mesh.ARRAY_INDEX]:
-		pieces.set_color(Color(col))
-		pieces.set_normal(basis * normals[i])
-		pieces.add_vertex(p + basis * vertices[i])
-
-
-func _hands() -> void:
-	# Local rig stays inside the runner's collision radius. Weapons.gd adds the weapon.
-	pieces.begin(Mesh.PRIMITIVE_TRIANGLES)
-	rig.scale = Vector3.ONE * .32
-	for side in [-1, 1]:
-		var p := Vector3(.245, -.275, -.338) if side == 1 else Vector3(-.119, -.327, -.46)
-		var rot := Vector3(.44, side * .62, -side * .2)
-		var hand := Vector3(.201, -.211, -.41) if side == 1 else Vector3(.064, -.218, -.645)
-		_piece(p, Vector3(.119, .125, .44), "20384a", rot)
-		_piece(p + Basis.from_euler(rot).z * -.073, Vector3(.134, .139, .063), "ce632d", rot)
-		_piece(p + Basis.from_euler(rot).z * -.119, Vector3(.13, .137, .015), "83e5da", rot)
-		_piece(hand, Vector3(.119, .099, .142), "17202e", rot * .56)
-		for j in 4:
-			_piece(hand + Vector3(.031 * side, .056, .038 - j * .028), Vector3(.048, .068, .024), "394b5b", Vector3(.16, 0, side * .29))
-
-	pieces.index()
-	rig.mesh = pieces.commit()
-	rig.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-	rig.material_override = mat
 
 
 func _trace(a: Vector3, b: Vector3, _weapon: String, _by: String) -> void:

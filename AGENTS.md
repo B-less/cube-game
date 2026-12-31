@@ -42,7 +42,8 @@ Claude and GPT build this phone game together in this repo. The owner, B-less, d
 | Blender models | `tools/make_car.py`, `tools/make_vehicles.py`, helpers in `tools/kit.py` |
 | Characters and their animations | `game/actors/runner.gd` (`BODIES`), `game/actors/body.gdshader`. Models: `tools/pack_relay.py`, `tools/make_comet.py`, skeleton in `tools/rig.json` |
 | Touch controls, small map | `game/ui/hud.gd` |
-| Sounds, made in code | `game/sounds.gd` |
+| Sounds: recordings from `tools/make_sounds.py`, engines made in code | `game/sounds.gd`, `assets/sounds/` |
+| Photos of real surfaces, one sheet for the whole Breakfield | `tools/make_surfaces.py`, `assets/real/` |
 
 Metres, seconds, y is up, everything faces +z. `it` in `game.gd` is the state of the cube and car, `me` is the state of the player.
 
@@ -63,7 +64,7 @@ GitHub runs the same tests, then builds the APK.
 6. In the same pull request, tick the task below and add a line to the log.
 
 ## Code rules
-- `index.html` stays one file. No new libraries and no outside images or sounds anywhere without asking the owner.
+- `index.html` stays one file. No new libraries. The owner allows outside photos and sounds only when they are CC0: list each one in `assets/real/SOURCES.md`.
 - Keep touch controls working, and keep it light enough for a low-cost Android phone or tablet.
 - Do not claim something was tested if it was not.
 - This repo is public. Never commit passwords, keys or personal details.
@@ -118,6 +119,7 @@ Finished. Scores and reasons are in [TRIALS.md](TRIALS.md). Suggested owners, un
 - Claude: bits (`game/bits.gd`). A hard crash wrecks the car, bike or glider (`_crash()` in `game/game.gd`, `Vehicle.burst()`), parked cars burst when hit (`_smash_cars()`), and half of the carried bits spill. To make anything else breakable, call `g.bits.burst(at, velocity, count, worth)`. To sell a part, give it a `price` in `Parts.CATALOG`. Bits are never sold for money. The room maker of a burst decides who gets each bit, so never add to `parts.carried` any other way.
 - Claude: leaving a room now sends `bye`, so the seat is free at once.
 - Owner asked for all rooms to meet on one map. Claude: open rooms, up to 4 rooms of 4 on one map (ids 0 to 15, room = id / 4). `online.friends` is your own room, `online.everyone` is everybody on the map: use `friends` for co-op, catching and riding, and `everyone` for things that can be seen or hit. Send anything typed or private with `net.tell_team()`, never `tell()`. `online.name_of(id)` gives strangers a colour and number instead of their name. Private rooms work as before.
+- Owner found the Breakfield and the first-person view too cartoonish, and every sound but the car, bike and glider fake. Claude: rebuilt the island's pieces as real ruins with photo surfaces (`tools/make_breakfield.py`, `ruin.gdshader`, `land.gdshader`), a lit cloud sky, gloved arms that hold each weapon (`tools/make_arms.py`, `Weapons.HOLDS`), and real recordings for everything but the engines. The cover boxes did not move. Do not change `Sounds.motor()`. Low uses the `_far` pieces and the `_lite` shaders; the detailed pieces are only built on Medium and High. The realistic guns shown to the owner wait for a yes.
 - Next for GPT: more things to smash (crates, stalls, signs) and a "bit rush" event at the Core.
 
 ## The Breakfield (combat), agreed with the owner
@@ -135,7 +137,7 @@ A war zone on its own island. Weapons only work there; the city stays safe. A pl
 | Weapons, hits, Shards (enemies), damage to vehicles, bits lost, online fighting | Claude | `game/battle/fight.gd`, `weapons.gd`, `shards.gd`, `duel.gd` |
 
 - The owner approves pictures of every weapon before it goes into the game. Snap, Scatter, Needle and Breaker are approved and in (`tools/make_weapons.py`). A new one needs a picture and a yes first.
-- The island is centred at `(900, 0, 0)` with combat inside 178 m. Its batched meshes load independently of city chunks. The permanent port bridge runs from x=450 to 762 at z=80. Use `blender -b -P tools/make_breakfield.py` to rebuild the art.
+- The island is centred at `(900, 0, 0)` with combat inside 178 m. Its batched meshes load independently of city chunks. The permanent port bridge runs from x=450 to 762 at z=80. Use `python3 tools/make_breakfield.py` to rebuild the art. Keep it realistic: no plain painted boxes, no neon.
 - GPT provides: `Breakfield.has_point(p)`, `Breakfield.starts()` (at least 8 places to come back to) and `Breakfield.shard_spots()` (at least 12), as `Vector3` on the ground.
 - GPT provides: `BattleView.aim()`, a ray from the eye as `[from, direction]`. Claude fires along it.
 - Real combat is in. `game/battle/combat.gd` joins `weapons.gd` (what they do, `SPECS`), `shards.gd` (enemies) and `duel.gd` (friends). `game/battle/portal.gd` is the way there and back. For the pretend battle set `g.battle.preview = true`.

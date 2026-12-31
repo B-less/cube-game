@@ -24,6 +24,14 @@ const MODELS := {
 	"breaker": preload("res://assets/weapons/breaker.glb"),
 }
 
+## Which arm of tools/make_arms.py holds it, and where.
+const HOLDS := {
+	"snap": {"right": ["trigger", Vector3(0, 0.024, 0.022)], "left": ["grip", Vector3(0, 0.034, 0.145)]},
+	"scatter": {"right": ["trigger", Vector3(0, 0.012, -0.072)], "left": ["cradle", Vector3(0, -0.010, 0.225)]},
+	"needle": {"right": ["trigger", Vector3(0, 0.020, -0.008)], "left": ["cradle", Vector3(0, 0.026, 0.215)]},
+	"breaker": {"right": ["fist_r", Vector3(0, 0, -0.01)], "left": ["fist_l", Vector3(0, 0, -0.46)]},
+}
+
 static var _skin: ShaderMaterial
 
 var g: Node
@@ -31,6 +39,7 @@ var view: BattleView
 var fight: Fight
 var combat: Combat
 var _mine := {} # id -> the model in the player's own view
+var _arms := {} # pose -> model
 var _flash := MeshInstance3D.new()
 var _core := MeshInstance3D.new() # the cube a weapon unfolds from
 var _held := ""
@@ -63,6 +72,20 @@ func setup(p_combat: Combat) -> void:
 		m.visible = false
 		view.rig.add_child(m)
 		_mine[id] = m
+	var cloth := ShaderMaterial.new()
+	cloth.shader = preload("hand.gdshader")
+	cloth.set_shader_parameter("surfaces", load("res://assets/real/surfaces.webp"))
+	cloth.set_shader_parameter("relief", load("res://assets/real/relief.webp"))
+	cloth.set_shader_parameter("noise", g.look._fine)
+	var scene: Node = (load("res://assets/battle/arms.glb") as PackedScene).instantiate()
+	for from: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		var arm := MeshInstance3D.new()
+		arm.mesh = from.mesh
+		arm.material_override = cloth
+		arm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		view.rig.add_child(arm)
+		_arms[String(from.name)] = arm
+	scene.free()
 	var glow := StandardMaterial3D.new()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.albedo_color = Color(1.0, 0.95, 0.7)
@@ -90,7 +113,7 @@ func frame(dt: float) -> void:
 		_open = 0.0
 		_swing = -1.0
 		_wait = maxf(_wait, 0.32)
-		g.sounds.play("lock", -8.0, 1.2)
+		g.sounds.play("draw", -7.0)
 	_open = move_toward(_open, 1.0, dt / 0.3)
 	_wait = maxf(0.0, _wait - dt * fight.boost("rate"))
 	var gap: float = 1.0 / spec.rate
@@ -133,6 +156,8 @@ func _fire(id: String, spec: Dictionary) -> void:
 			sum[key].damage += d
 		elif hit.solid and i % 3 == 0:
 			g._spark(hit.at - way * 0.06, 0.12)
+			if i == 0:
+				g.sounds.play("impact", -9.0 - minf(eye.distance_to(hit.at) * 0.3, 24.0), randf_range(0.9, 1.1))
 		if i < 3 or i % 3 == 0:
 			fight.shot.emit(muzzle, hit.at, id, "me")
 		if i == 0:
@@ -195,6 +220,11 @@ func _draw_mine(id: String, spec: Dictionary, dt: float) -> void:
 		turn.x -= 1.75 * k
 		at += Vector3(-0.12, 0.10, -0.14) * k
 	m.transform = Transform3D(Basis(Vector3.UP, PI) * Basis.from_euler(Vector3(-turn.x, turn.y, turn.z)), at)
+	var holds: Dictionary = HOLDS[id]
+	for pose: String in _arms:
+		_arms[pose].visible = pose == holds.right[0] or pose == holds.left[0]
+	for hand: Array in holds.values():
+		(_arms[hand[0]] as Node3D).transform = m.transform.translated_local(hand[1])
 	var size := smoothstep(0.3, 1.0, _open)
 	m.scale = Vector3(0.4 + 0.6 * size, 0.4 + 0.6 * size, maxf(0.05, size))
 	_core.visible = _open < 0.75
