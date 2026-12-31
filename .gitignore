@@ -1,0 +1,7 @@
+.godot/
+*.import
+!*.png.import
+*.blend1
+/android/
+*.apk
+*.keystore
