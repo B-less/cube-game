@@ -1,0 +1,13 @@
+.godot/
+*.import
+!*.png.import
+*.blend1
+/android/
+*.apk
+*.keystore
+/build/
+__pycache__/
+
+# how the photo sheets are cut into layers: without these the Breakfield has no surfaces
+!assets/real/surfaces.webp.import
+!assets/real/relief.webp.import

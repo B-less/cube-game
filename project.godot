@@ -1,0 +1,48 @@
+config_version=5
+
+[application]
+
+config/name="Cube Game"
+config/icon="res://icon.svg"
+run/main_scene="res://game/main.tscn"
+config/version="0.1"
+config/quit_on_go_back=false
+config/features=PackedStringArray("4.5", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/handheld/orientation=4
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+shader_compiler/shader_cache/enabled=false
+
+[shader_globals]
+
+rl_detail={
+"type": "float",
+"value": 1.0
+}
+rl_lite_sun_dir={
+"type": "vec3",
+"value": Vector3(0, -1, 0)
+}
+rl_lite_sun_col={
+"type": "color",
+"value": Color(1, 1, 1, 1)
+}
+rl_lite_amb={
+"type": "color",
+"value": Color(0.5, 0.5, 0.5, 1)
+}
